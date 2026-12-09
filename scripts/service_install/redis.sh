@@ -46,7 +46,7 @@ readonly SCRIPT_VERSION="1.0.0"
 readonly LOG_FILE="/tmp/redis_install_$(date +%Y%m%d_%H%M%S).log"
 
 # 默认配置
-readonly DEFAULT_REDIS_VERSION="7.2.16"
+readonly DEFAULT_REDIS_VERSION="8.12.2"
 readonly REDIS_USER="redis"
 readonly CONFIG_DIR="/etc/redis"
 readonly LOG_DIR="/var/log/redis"
@@ -223,12 +223,16 @@ create_redis_user() {
     fi
 }
 
-# 获取最新Redis版本
+# 获取最新Redis版本（从官方 redis-hashes 解析，确保对应 SHA-256 存在）
 get_latest_redis_version() {
     log "${CYAN}获取最新Redis版本...${NC}"
     local latest=""
-    latest=$(curl -fsSL --connect-timeout 10 --max-time 30 https://download.redis.io/redis-stable/VERSION 2>/dev/null | head -1 || true)
-    if [[ -n "$latest" ]]; then
+    latest=$(curl -fsSL --connect-timeout 10 --max-time 30 \
+        "https://raw.githubusercontent.com/redis/redis-hashes/master/README" 2>/dev/null \
+        | awk '$1 == "hash" && $3 == "sha256" && $2 ~ /^redis-[0-9]+\.[0-9]+\.[0-9]+\.tar\.gz$/ {
+            v = $2; sub(/^redis-/, "", v); sub(/\.tar\.gz$/, "", v); print v
+        }' | sort -V | tail -n 1 || true)
+    if [[ "${latest}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
         REDIS_VERSION="$latest"
     else
         REDIS_VERSION="$DEFAULT_REDIS_VERSION"

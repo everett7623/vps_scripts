@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/everett7623/vps_scripts/main/vps.sh
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/version-1.1.31-blue.svg)](https://github.com/everett7623/vps_scripts)
+[![Version](https://img.shields.io/badge/version-1.1.32-blue.svg)](https://github.com/everett7623/vps_scripts)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-green.svg)](LICENSE)
 [![OS](https://img.shields.io/badge/OS-Ubuntu%20%7C%20Debian%20%7C%20RHEL%20%7C%20Alpine-orange.svg)](https://github.com/everett7623/vps_scripts)
 [![Architecture](https://img.shields.io/badge/arch-x86__64%20%7C%20arm64-lightgrey.svg)](https://github.com/everett7623/vps_scripts)
@@ -107,13 +107,12 @@ bash update_system.sh --dry-run
 ## 系统要求
 
 ### 支持的操作系统
-- **Ubuntu** 18.04+
-- **Debian** 10+
-- **CentOS** 7+
+- **Ubuntu** 22.04+
+- **Debian** 12+
 - **RHEL / Rocky / AlmaLinux** 8+
-- **Alpine Linux** 3.10+
+- **Alpine Linux** 3.22+
 
-Fedora、Arch 等发行版中的部分脚本可能可用，但不在当前正式兼容矩阵内。详细信息以 [version.json](version.json) 为准。
+已 EOL 的旧发行版（如 Ubuntu 18.04/20.04、Debian 10/11、CentOS 7）以及 Fedora、Arch 等发行版中的部分脚本可能仍可尽力运行，但不在当前正式兼容矩阵内。详细信息以 [version.json](version.json) 为准。
 
 ### 基础要求
 - **CPU**：1 核及以上
@@ -354,6 +353,7 @@ REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_release_metadata.sh
 ## 更新日志
 
 ### 最近这一轮重点变化
+- 发布 `1.1.32`：修复 Jenkins 2026 密钥与 TUNA apt 404、Oracle JDK 21 归档地址、Redis 版本探测与宝塔测试源过期证书；升级 Node/Go/Python/aaPanel 默认基线并刷新兼容矩阵；下线域名 `abc.sd` 移入旧版子菜单
 - 发布 `1.1.31`：neon-shell 亮色统一与共享菜单原语；服务安装/社区/其他工具改为分组子菜单；健康巡检与安全基线中文帮助
 - 发布 `1.1.30`：Docker CE yum 临时校验；LDNMP 远程 RPM/密钥改走临时文件；中国镜像改 DaoCloud；wppanel `bash -n` 对齐
 - 发布 `1.1.29`：Kubernetes RHEL yum 迁移到 `pkgs.k8s.io` / Aliyun `kubernetes-new`，启用 GPG 校验

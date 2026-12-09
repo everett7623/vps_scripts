@@ -24,7 +24,7 @@ WHITE='\033[0;37m'
 NC='\033[0m' # No Color
 
 # 全局变量
-NODE_VERSION="20"  # 默认安装 Node.js 20 LTS
+NODE_VERSION="24"  # 默认安装 Node.js 24 LTS
 INSTALL_METHOD="nodesource"  # 默认使用 NodeSource 安装
 INSTALL_NVM=false
 INSTALL_YARN=false
@@ -717,7 +717,7 @@ main() {
             -h|--help)
                 echo "使用方法: $0 [选项]"
                 echo "选项:"
-                echo "  --version=X.X  指定Node.js版本 (默认: 20)"
+                echo "  --version=X.X  指定Node.js版本 (默认: 24)"
                 echo "  --nvm          使用NVM安装（版本管理器）"
                 echo "  --yarn         安装Yarn包管理器"
                 echo "  --pnpm         安装pnpm包管理器"
@@ -726,8 +726,8 @@ main() {
                 echo "  -h, --help     显示帮助信息"
                 echo
                 echo "示例:"
-                echo "  $0                     # 默认安装Node.js 20"
-                echo "  $0 --version=18        # 安装Node.js 18"
+                echo "  $0                     # 默认安装Node.js 24"
+                echo "  $0 --version=22        # 安装Node.js 22"
                 echo "  $0 --nvm --all         # 使用NVM安装所有组件"
                 exit 0
                 ;;

@@ -18,7 +18,9 @@ grep -Fq 'checksum_url="${official_war_url}.sha256"' "${SCRIPT}"
 grep -Fq 'Jenkins WAR SHA-256 校验失败' "${SCRIPT}"
 grep -Fq 'mktemp -d "/tmp/jenkins-war.XXXXXX"' "${SCRIPT}"
 grep -Fq 'install -m 0644 "${war_tmp}" "${JENKINS_WAR}"' "${SCRIPT}"
-grep -Fq 'jenkins.io-2023.key' "${SCRIPT}"
+grep -Fq 'jenkins.io-2026.key' "${SCRIPT}"
+grep -Fq 'pkg.jenkins.io/rpm-stable/repodata/repomd.xml.key' "${SCRIPT}"
+grep -Fq 'Jenkins Debian/Ubuntu 仓库暂无可用国内镜像，改用官方源' "${SCRIPT}"
 grep -Fq 'signed-by=%s' "${SCRIPT}"
 grep -Fq 'jenkins-keyring.gpg' "${SCRIPT}"
 grep -Fq 'VPS_APT_JENKINS_LIST' "${SCRIPT}"
@@ -55,6 +57,14 @@ if grep -Eq 'wget[[:space:]]+https://services\.gradle\.org/distributions/' "${SC
 fi
 if grep -Eq 'wget[[:space:]]+-O[[:space:]]+/etc/yum\.repos\.d/' "${SCRIPT}"; then
     echo "Jenkins installer still writes yum repos directly with wget -O." >&2
+    exit 1
+fi
+if grep -Fq 'jenkins.io-2023.key' "${SCRIPT}"; then
+    echo "Jenkins installer still uses expired jenkins.io-2023.key." >&2
+    exit 1
+fi
+if grep -Fq 'mirrors.tuna.tsinghua.edu.cn/jenkins/debian-stable' "${SCRIPT}"; then
+    echo "Jenkins installer still uses the retired TUNA debian-stable mirror." >&2
     exit 1
 fi
 if grep -Fq 'mirrors.tuna.tsinghua.edu.cn/jenkins/redhat-stable/jenkins.repo' "${SCRIPT}"; then

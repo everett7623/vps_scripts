@@ -1,12 +1,12 @@
-﻿# Session Summary
+# Session Summary
 
 ## Date
 
-2026-10-10, continued 2026-10-17
+2026-10-10, continued 2026-10-17, 2026-12-10
 
 ## Scope
 
-Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refresh) released up to 1.1.6.
+Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refresh) released up to 1.1.32.
 
 ## Releases
 
@@ -42,6 +42,7 @@ Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refres
 | 1.1.29 | #53 | K8s RHEL yum → pkgs.k8s.io; enable GPG |
 | 1.1.30 | #55 | Docker CE yum validate; LDNMP RPM/key; DaoCloud |
 | 1.1.31 | #57 | neon-shell polish; hub/submenu menus; shared helpers |
+| 1.1.32 | — | Jenkins 2026 key & TUNA apt drop; Oracle JDK 21 archive; Redis hashes lookup; BT beta fallback; runtime & OS matrix refresh; demote offline abc.sd |
 
 ## Decisions
 
@@ -53,7 +54,7 @@ Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refres
 ## Validation
 
 - All `tests/*.sh` pass locally; ShellCheck CI green on every PR.
-- `tests/validate_upgrade_hardening.sh` blocks reintroducing dead or superseded third-party URLs (funnyzak FRP, Uptime Kuma 1, GitLab x-ui-yg, `xeefei/3x-ui`).
+- `tests/validate_upgrade_hardening.sh` blocks reintroducing dead or superseded third-party URLs (funnyzak FRP, Uptime Kuma 1, GitLab x-ui-yg, `xeefei/3x-ui`, expired `jenkins.io-2023.key`, retired TUNA Jenkins mirrors, Oracle JDK 17/21 `/latest/`, expired-cert `io.bt.sy`).
 
 ## Recommended Next Step
 

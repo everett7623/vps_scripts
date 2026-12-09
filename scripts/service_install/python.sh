@@ -359,7 +359,7 @@ install_from_source() {
     
     # 确定版本
     if [[ -z "$PYTHON_VERSION" ]]; then
-        PYTHON_VERSION="3.11.7"
+        PYTHON_VERSION="3.13.18"
         log "${YELLOW}未指定版本，使用默认版本: ${PYTHON_VERSION}${NC}"
     fi
     
