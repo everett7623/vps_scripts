@@ -42,7 +42,7 @@ Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refres
 | 1.1.29 | #53 | K8s RHEL yum → pkgs.k8s.io; enable GPG |
 | 1.1.30 | #55 | Docker CE yum validate; LDNMP RPM/key; DaoCloud |
 | 1.1.31 | #57 | neon-shell polish; hub/submenu menus; shared helpers |
-| 1.1.32 | — | Jenkins 2026 key & TUNA apt drop; Oracle JDK 21 archive; Redis hashes lookup; BT beta fallback; runtime & OS matrix refresh; demote offline abc.sd |
+| 1.1.32 | #59 | Jenkins 2026 key & TUNA apt drop; Oracle JDK 21 archive; Redis hashes lookup; BT beta fallback; runtime & OS matrix refresh; demote offline abc.sd |
 
 ## Decisions
 
