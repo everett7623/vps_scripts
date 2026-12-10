@@ -4,6 +4,18 @@ All notable changes to this repository are documented here.
 
 ## Unreleased
 
+## 1.1.32 - 2026-12-10
+
+### Changed
+- Jenkins apt installs rotate to `jenkins.io-2026.key` (replacing the expired 2023 key), drop the retired TUNA `debian-stable` apt mirror (404) in favor of `pkg.jenkins.io`, align RHEL key import to `rpm-stable/repodata/repomd.xml.key`, and default `JAVA_VERSION` to `17` (with Java `21` support).
+- Java installer pins Oracle JDK 21 to `archive/jdk-21.0.12` (replacing the retired `/java/21/latest/` 404 path) and guards GraalVM `gu` invocation when `gu` is absent on JDK 21+.
+- Redis installer resolves the latest stable release from official `redis/redis-hashes` instead of the 404 `redis-stable/VERSION` endpoint, with fallback updated to `8.12.2`.
+- BT Panel `--beta` falls back to official `download.bt.cn` instead of the expired-certificate `io.bt.sy` mirror.
+- Refreshed runtime defaults: Node.js `24` LTS (was EOL `20`), Go fallback `1.27.5`, Python source fallback `3.13.18`, aaPanel defaults PHP `8.2` / MySQL `8.0`, and `config/vps_scripts.conf` Nginx `1.30.9` / Redis `8.12`.
+- Refreshed canonical OS compatibility matrix in `version.json` and docs to actively maintained releases (`Ubuntu 22.04+`, `Debian 12+`, `AlmaLinux 8+`, `Rocky Linux 8+`, `Alpine 3.22+`).
+- Moved offline NodeLoc benchmark (`https://abc.sd`, DNS removed) into the community legacy/archived submenu; updated `DOCKER_REQUIRED_CHECK` menu hint to `服务安装 → 1 → 1`.
+- Removed UTF-8 BOM from `SESSION.md` and fixed minor inventory drift in `CLAUDE.md` and `PROGRESS.md`.
+
 ## 1.1.31 - 2026-11-19
 
 ### Changed

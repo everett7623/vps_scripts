@@ -108,8 +108,12 @@ REDIS_SCRIPT="${REPO_ROOT}/scripts/service_install/redis.sh"
 grep -Fq 'redis/redis-hashes/master/README' "${REDIS_SCRIPT}"
 grep -Fq 'Redis 源码归档 SHA-256 校验失败' "${REDIS_SCRIPT}"
 grep -Fq 'https://dl.amh.sh/' "${REPO_ROOT}/scripts/service_install/amh.sh"
-grep -Fq 'https://io.bt.sy/' "${REPO_ROOT}/scripts/service_install/btpanel.sh"
-if grep -Eq 'http://(dl\.amh\.sh|io\.bt\.sy)/' \
+grep -Fq 'https://download.bt.cn/install/' "${REPO_ROOT}/scripts/service_install/btpanel.sh"
+if grep -Fq 'io.bt.sy/' "${REPO_ROOT}/scripts/service_install/btpanel.sh"; then
+    echo "BT panel installer still uses expired-cert io.bt.sy mirror." >&2
+    exit 1
+fi
+if grep -Eq 'http://(dl\.amh\.sh|download\.bt\.cn)/' \
     "${REPO_ROOT}/scripts/service_install/amh.sh" \
     "${REPO_ROOT}/scripts/service_install/btpanel.sh"; then
     echo "AMH/BT panel installers still use plain HTTP download URLs." >&2
@@ -164,8 +168,16 @@ fi
 grep -Fq 'https://get.jenkins.io/war-stable/' "${REPO_ROOT}/scripts/service_install/jenkins.sh"
 grep -Fq 'checksum_url="${official_war_url}.sha256"' "${REPO_ROOT}/scripts/service_install/jenkins.sh"
 grep -Fq 'Jenkins WAR SHA-256 校验失败' "${REPO_ROOT}/scripts/service_install/jenkins.sh"
-grep -Fq 'jenkins.io-2023.key' "${REPO_ROOT}/scripts/service_install/jenkins.sh"
+grep -Fq 'jenkins.io-2026.key' "${REPO_ROOT}/scripts/service_install/jenkins.sh"
 grep -Fq 'jenkins-keyring.gpg' "${REPO_ROOT}/scripts/service_install/jenkins.sh"
+if grep -Fq 'jenkins.io-2023.key' "${REPO_ROOT}/scripts/service_install/jenkins.sh"; then
+    echo "Jenkins installer still uses expired jenkins.io-2023.key." >&2
+    exit 1
+fi
+if grep -Fq 'mirrors.tuna.tsinghua.edu.cn/jenkins/debian-stable' "${REPO_ROOT}/scripts/service_install/jenkins.sh"; then
+    echo "Jenkins installer still uses retired TUNA debian-stable mirror." >&2
+    exit 1
+fi
 if grep -Eq 'http://mirrors\.jenkins\.io/' "${REPO_ROOT}/scripts/service_install/jenkins.sh"; then
     echo "Jenkins installer still downloads WAR over plain HTTP." >&2
     exit 1
@@ -250,11 +262,16 @@ grep -Fq 'bash -n "$installer_file"' "${REPO_ROOT}/scripts/service_install/go.sh
 # Oracle 8/11 OTN soft-404s are refused in favor of openjdk.
 JAVA_SCRIPT="${REPO_ROOT}/scripts/service_install/java.sh"
 grep -Fq 'java/17/archive/jdk-17.0.12_linux-' "${JAVA_SCRIPT}"
+grep -Fq 'java/21/archive/jdk-21.0.12_linux-' "${JAVA_SCRIPT}"
 grep -Fq 'graalvm_jdk_tag="17.0.9"' "${JAVA_SCRIPT}"
 grep -Fq 'graalvm_jdk_tag="21.0.2"' "${JAVA_SCRIPT}"
 grep -Fq 'Oracle JDK ${JAVA_VERSION} 已无法匿名下载' "${JAVA_SCRIPT}"
 if grep -Fq 'java/17/latest/jdk-17_linux-' "${JAVA_SCRIPT}"; then
     echo "Java installer still uses retired Oracle JDK 17 latest URL." >&2
+    exit 1
+fi
+if grep -Fq 'java/21/latest/jdk-21_linux-' "${JAVA_SCRIPT}"; then
+    echo "Java installer still uses retired Oracle JDK 21 latest URL." >&2
     exit 1
 fi
 if grep -Eq 'download\.oracle\.com/otn/java/jdk/' "${JAVA_SCRIPT}"; then

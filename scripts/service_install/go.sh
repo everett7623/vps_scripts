@@ -38,7 +38,7 @@ SCRIPT_VERSION="1.0.0"
 LOG_FILE="/tmp/go_install_$(date +%Y%m%d_%H%M%S).log"
 
 # 默认配置
-DEFAULT_GO_VERSION="1.21.5"
+DEFAULT_GO_VERSION="1.27.5"
 GOPATH="$HOME/go"
 
 # 记录日志

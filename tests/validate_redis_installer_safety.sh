@@ -25,6 +25,10 @@ grep -Fq 'mktemp -d' "${SCRIPT}"
 grep -Fq 'redis/redis-hashes/master/README' "${SCRIPT}"
 grep -Fq 'sha256sum "${archive_file}"' "${SCRIPT}"
 grep -Fq 'Redis 源码归档 SHA-256 校验失败' "${SCRIPT}"
+if grep -Fq 'download.redis.io/redis-stable/VERSION' "${SCRIPT}"; then
+    echo "Redis installer still queries the 404 redis-stable/VERSION endpoint." >&2
+    exit 1
+fi
 
 # No wildcard /tmp removal of redis build artifacts
 if grep -Eq 'rm[[:space:]]+-rf[[:space:]]+/tmp/redis-[^*]*\*' "${SCRIPT}"; then

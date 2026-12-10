@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-Version 1.1.31 ships `neon-shell` polish: bright ANSI unification, shared menu helpers, hub + grouped submenus for service install / community / other tools, and Chinese help for health/security audit. Product/design context lives in `PRODUCT.md` and `DESIGN.md`.
+Version 1.1.32 fixes upstream breakages (Jenkins 2026 signing key + retired TUNA apt mirror, Oracle JDK 21 archive URL, Redis version lookup via `redis-hashes`, expired-cert BT beta mirror), refreshes EOL runtime defaults and the supported OS matrix, and demotes the offline `abc.sd` catalog entry.
 
 Next work: periodic catalog URL re-check each release; kernel rollback stays interactive-only.
 
@@ -12,7 +12,7 @@ Next work: periodic catalog URL re-check each release; kernel rollback stays int
 |---|---|---|
 | Other tools | Reviewed: Beszel hub + agent; Uptime Kuma 2; FileBrowser labelled archived | 1.1.5 / 1.1.22 |
 | Service install | Reviewed: Coolify, Dokploy, Dockge, Nginx Proxy Manager added; AMH and CyberPanel labelled niche and listed last | 1.1.5 / 1.1.22 |
-| Community | Reviewed: NextTrace URL fixed; JCNF, BlueSkyXN, i-abc Speedtest labelled and moved last; URL liveness re-check in 1.1.14 (seedloc blog retired) | 1.1.5 / 1.1.14 |
+| Community | Reviewed: NextTrace URL fixed; JCNF, BlueSkyXN, i-abc Speedtest, offline NodeLoc (`abc.sd`) moved to legacy submenu | 1.1.5 / 1.1.32 |
 | Proxy tools | Reviewed: S-UI, v2ray-agent, official Hysteria2/Xray added; x-ui-yg and X-Panel URLs updated | 1.1.6 |
 | Network test | First-party; `--skip-install` on auto-installing scripts | 1.1.7 |
 | Performance test | First-party; soft-fail installs, `--skip-install`, CLI validation | 1.1.7 |
@@ -54,6 +54,7 @@ Next work: periodic catalog URL re-check each release; kernel rollback stays int
 - Moved the Nezha agent to the current `nezhahq/agent` v1+ release with upstream `checksums.txt` SHA-256 verification and a `600` config file
 - Added `--dry-run`/`--target`/`--yes` to the three legacy uninstall helpers with `/var/backups/vps_scripts` backups, in-process batch mode, `/swapfile`-only swap rollback, and `sshd -t`-guarded SSH restore
 - Added `--status`/`--dry-run` to the Docker installer wrappe
+- Jenkins 2026 key + drop TUNA apt 404; Oracle JDK 21 archive + GraalVM `gu` guard; Redis `redis-hashes` lookup; BT beta fallback; runtime & OS matrix refresh; demote offline `abc.sd` (1.1.32)
 - neon-shell polish; hub/submenu menus; shared helpers; PRODUCT.md/DESIGN.md (1.1.31)
 - Docker CE yum validate; LDNMP RPM/key temp paths; DaoCloud mirror; wppanel bash -n (1.1.30)
 - Kubernetes RHEL yum → pkgs.k8s.io / kubernetes-new with GPG (1.1.29)
@@ -97,7 +98,7 @@ Next work: periodic catalog URL re-check each release; kernel rollback stays int
 
 ### Documentation and release metadata
 
-- Updated `version.json`, config, launcher, README badge, and version policy to 1.1.19
+- Updated `version.json`, config, launcher, README badge, and version policy to 1.1.32
 - Updated `CHANGELOG.md`, `TASKS.md`, `PROGRESS.md`, `PRIVACY.md`, and development guidance
 - Recorded the next safety round around the four first-party `other_tools` scripts
 

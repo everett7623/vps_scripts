@@ -2,8 +2,8 @@
   "project": {
     "name": "VPS Scripts",
     "description": "Modular VPS operations and deployment toolkit",
-    "version": "1.1.31",
-    "release_date": "2026-11-19",
+    "version": "1.1.32",
+    "release_date": "2026-12-10",
     "author": "everettlabs",
     "repository": "https://github.com/everett7623/vps_scripts",
     "maintenance_state": "active-modernization"
@@ -22,17 +22,16 @@
     "script_url": "https://raw.githubusercontent.com/everett7623/vps_scripts/main/vps.sh",
     "changelog_url": "https://github.com/everett7623/vps_scripts/blob/main/CHANGELOG.md",
     "critical_update": false,
-    "message": "neon-shell polish; hub/submenu menus; shared menu helpers."
+    "message": "Jenkins 2026 key & Oracle JDK 21 archive; Redis/BT/runtime updates; OS matrix refresh."
   },
   "compatibility": {
     "min_bash_version": "4.0",
     "supported_os": [
-      "Ubuntu 18.04+",
-      "Debian 10+",
-      "CentOS 7+",
+      "Ubuntu 22.04+",
+      "Debian 12+",
       "AlmaLinux 8+",
       "Rocky Linux 8+",
-      "Alpine 3.10+"
+      "Alpine 3.22+"
     ],
     "architectures": [
       "x86_64",

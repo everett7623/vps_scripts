@@ -33,7 +33,6 @@ Community scripts menu:
 - Bench.sh (bench.sh)
 - XY IP/Network Check (Check.Place)
 - NextTrace (github.com/nxtrace/NTrace-core)
-- NodeLoc benchmark (abc.sd)
 - Nodequality (run.NodeQuality.com)
 - spiritLHLS ecs (gitlab.com/spiritysdx/za)
 - Media unlock test (media.ispvps.com)
@@ -43,7 +42,7 @@ Community scripts menu:
 - AutoTrace (github.com/Chennhaoo/Shell_Bash)
 - Oversell check (github.com/uselibrary/memoryCheck)
 - NodeScriptKit (sh.nodeseek.com)
-- Legacy, listed last: JCNF toolbox (github.com/Netflixxp/jcnf-box), BlueSkyXN toolbox (github.com/BlueSkyXN/SKY-BOX), Speedtest multi-line (github.com/i-abc/Speedtest, archived)
+- Legacy, listed last: JCNF toolbox (github.com/Netflixxp/jcnf-box), BlueSkyXN toolbox (github.com/BlueSkyXN/SKY-BOX), Speedtest multi-line (github.com/i-abc/Speedtest, archived), NodeLoc benchmark (abc.sd, offline)
 
 Proxy tools menu:
 - Proxy panels: 3x-ui (github.com/mhsanaei), S-UI (github.com/alireza0), X-Panel (github.com/xeefei), x-ui-yg (github.com/yonggekkk)

@@ -44,7 +44,7 @@ INSTALL_TYPE="package"
 JENKINS_VERSION="lts"
 HTTP_PORT="8080"
 URL_PREFIX=""
-JAVA_VERSION="11"
+JAVA_VERSION="17"
 INSTALL_PLUGINS=false
 PLUGIN_LIST=""
 SKIP_SETUP_WIZARD=false
@@ -238,6 +238,8 @@ install_java() {
                 yum install -y java-11-openjdk java-11-openjdk-devel
             elif [[ "$JAVA_VERSION" == "17" ]]; then
                 yum install -y java-17-openjdk java-17-openjdk-devel
+            elif [[ "$JAVA_VERSION" == "21" ]]; then
+                yum install -y java-21-openjdk java-21-openjdk-devel
             fi
             ;;
     esac
@@ -307,12 +309,12 @@ install_package() {
             apt-get update
             apt-get install -y ca-certificates curl gnupg
 
-            # Signing key always comes from pkg.jenkins.io (TUNA does not mirror the key file).
-            key_url="https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key"
+            # Use the current Jenkins 2026 signing key (2023 key expired 2026-03-26).
+            # TUNA no longer mirrors debian-stable (404); always use pkg.jenkins.io.
+            key_url="https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key"
+            repo_url="https://pkg.jenkins.io/debian-stable"
             if [[ "$USE_CHINA_MIRROR" = true ]]; then
-                repo_url="https://mirrors.tuna.tsinghua.edu.cn/jenkins/debian-stable"
-            else
-                repo_url="https://pkg.jenkins.io/debian-stable"
+                log "${YELLOW}Jenkins Debian/Ubuntu 仓库暂无可用国内镜像，改用官方源${NC}"
             fi
 
             key_tmp=$(mktemp "/tmp/jenkins-apt-key.XXXXXX") || {
@@ -343,7 +345,7 @@ install_package() {
         centos|rhel|fedora|rocky|almalinux)
             # TUNA no longer mirrors redhat-stable (404); always use official yum repo.
             local jenkins_repo_url="https://pkg.jenkins.io/redhat-stable/jenkins.repo"
-            local jenkins_key_url="https://pkg.jenkins.io/redhat-stable/jenkins.io.key"
+            local jenkins_key_url="https://pkg.jenkins.io/rpm-stable/repodata/repomd.xml.key"
             if [[ "$USE_CHINA_MIRROR" = true ]]; then
                 log "${YELLOW}Jenkins RHEL 仓库暂无可用国内镜像，改用官方源${NC}"
             fi

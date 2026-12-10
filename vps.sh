@@ -9,7 +9,7 @@ set -u
 
 GITHUB_RAW_URL="https://raw.githubusercontent.com/everett7623/vps_scripts/main"
 PROJECT_URL="https://github.com/everett7623/vps_scripts"
-PROJECT_VERSION="1.1.31"
+PROJECT_VERSION="1.1.32"
 PROJECT_AUTHOR="everettlabs"
 COMMUNITY_URL="https://nodeloc.com"
 VPS_RECOMMEND_URL="https://vpsknow.com"
@@ -19,7 +19,7 @@ LAUNCHER_STYLE_VERSION="1.1.1"
 LOCAL_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || printf '')"
 DOWNLOAD_CONNECT_TIMEOUT="${VPS_DOWNLOAD_CONNECT_TIMEOUT:-6}"
 DOWNLOAD_MAX_TIME="${VPS_DOWNLOAD_MAX_TIME:-60}"
-DOCKER_REQUIRED_CHECK="command -v docker >/dev/null 2>&1 || { echo '请先安装 Docker（服务安装 → 1）' >&2; exit 1; };"
+DOCKER_REQUIRED_CHECK="command -v docker >/dev/null 2>&1 || { echo '请先安装 Docker（服务安装 → 1 → 1）' >&2; exit 1; };"
 UI_WIDTH=80
 UI_MAX_WIDTH=88
 MENU_LABEL_WIDTH=20
@@ -1012,24 +1012,22 @@ community_network_menu() {
         print_menu_item 1 "XY-IP 质量检测" "IP 风险与黑名单"
         print_menu_item 2 "XY 网络质量检测" "路由与延迟"
         print_menu_item 3 "NextTrace 回程路由" "可视化路由追踪"
-        print_menu_item 4 "NodeLoc 综合测试" "多项目测试脚本"
-        print_menu_item 5 "Nodequality" "节点质量评分"
-        print_menu_item 6 "流媒体解锁测试" "流媒体服务检测"
-        print_menu_item 7 "响应时间测试" "curl 请求耗时"
-        print_menu_item 8 "AutoTrace" "路由追踪工具"
+        print_menu_item 4 "Nodequality" "节点质量评分"
+        print_menu_item 5 "流媒体解锁测试" "流媒体服务检测"
+        print_menu_item 6 "响应时间测试" "curl 请求耗时"
+        print_menu_item 7 "AutoTrace" "路由追踪工具"
         print_menu_item 0 "返回"
         echo ""
-        read_menu_choice "请选择 [0-8]: " || return 0
+        read_menu_choice "请选择 [0-7]: " || return 0
         choice="${MENU_CHOICE}"
         case "${choice}" in
             1) run_remote_script_url "https://Check.Place" "XY IP quality check" "-I" ;;
             2) run_remote_script_url "https://Check.Place" "XY network quality check" "-N" ;;
             3) run_remote_script_url "https://raw.githubusercontent.com/nxtrace/NTrace-core/main/nt_install.sh" "NextTrace installer" ;;
-            4) run_remote_script_url "https://abc.sd" "NodeLoc benchmark" ;;
-            5) run_remote_script_url "https://run.NodeQuality.com" "Nodequality test" ;;
-            6) run_remote_script_url "https://media.ispvps.com" "Media unlock test" ;;
-            7) run_remote_script_url "https://nodebench.mereith.com/scripts/curltime.sh" "Response time test" ;;
-            8) run_remote_script_url "https://raw.githubusercontent.com/Chennhaoo/Shell_Bash/master/AutoTrace.sh" "AutoTrace" ;;
+            4) run_remote_script_url "https://run.NodeQuality.com" "Nodequality test" ;;
+            5) run_remote_script_url "https://media.ispvps.com" "Media unlock test" ;;
+            6) run_remote_script_url "https://nodebench.mereith.com/scripts/curltime.sh" "Response time test" ;;
+            7) run_remote_script_url "https://raw.githubusercontent.com/Chennhaoo/Shell_Bash/master/AutoTrace.sh" "AutoTrace" ;;
             0) return ;;
             *) invalid_choice ;;
         esac
@@ -1063,17 +1061,19 @@ community_legacy_menu() {
         print_header
         print_status_line
         print_panel_title "社区脚本 · 旧版与归档"
-        print_menu_item 1 "JCNF 工具箱" "旧版（2023 后未更新）"
+        print_menu_item 1 "JCNF 工具箱" "旧版（降权保留）"
         print_menu_item 2 "BlueSkyXN 工具箱" "旧版（2023 后未更新）"
         print_menu_item 3 "多线路测速" "旧版（上游已归档）"
+        print_menu_item 4 "NodeLoc 综合测试" "旧版（abc.sd 域名已失效）"
         print_menu_item 0 "返回"
         echo ""
-        read_menu_choice "请选择 [0-3]: " || return 0
+        read_menu_choice "请选择 [0-4]: " || return 0
         choice="${MENU_CHOICE}"
         case "${choice}" in
             1) run_remote_script_url "https://raw.githubusercontent.com/Netflixxp/jcnf-box/main/jcnfbox.sh" "JCNF toolbox (legacy)" ;;
             2) run_remote_script_url "https://raw.githubusercontent.com/BlueSkyXN/SKY-BOX/main/box.sh" "BlueSkyXN toolbox (legacy)" ;;
             3) run_remote_script_url "https://raw.githubusercontent.com/i-abc/Speedtest/main/speedtest.sh" "Multi-line speedtest (upstream archived)" ;;
+            4) run_remote_script_url "https://abc.sd" "NodeLoc benchmark (legacy/offline)" ;;
             0) return ;;
             *) invalid_choice ;;
         esac

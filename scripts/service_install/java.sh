@@ -280,8 +280,9 @@ install_oracle_jdk() {
             JDK_FOLDER="jdk-17.0.12"
             ;;
         21)
-            JDK_URL="https://download.oracle.com/java/21/latest/jdk-21_linux-${ARCH_TYPE}_bin.tar.gz"
-            JDK_FOLDER="jdk-21"
+            # Oracle retired /java/21/latest/ (404); pin to the public archive build.
+            JDK_URL="https://download.oracle.com/java/21/archive/jdk-21.0.12_linux-${ARCH_TYPE}_bin.tar.gz"
+            JDK_FOLDER="jdk-21.0.12"
             ;;
         *)
             error_exit "不支持的Oracle JDK版本 ${JAVA_VERSION}（支持 17/21；8/11 请用 openjdk）"
@@ -392,11 +393,15 @@ install_graalvm() {
     ln -sf "${GRAALVM_DIR}/bin/java" /usr/bin/java
     ln -sf "${GRAALVM_DIR}/bin/javac" /usr/bin/javac
     ln -sf "${GRAALVM_DIR}/bin/jar" /usr/bin/jar
-    ln -sf "${GRAALVM_DIR}/bin/gu" /usr/bin/gu
 
-    # 安装native-image
-    log "${CYAN}安装 GraalVM native-image...${NC}"
-    "${GRAALVM_DIR}/bin/gu" install native-image
+    # GraalVM JDK 21+ 内置 native-image 并移除了 gu 工具
+    if [[ -x "${GRAALVM_DIR}/bin/gu" ]]; then
+        ln -sf "${GRAALVM_DIR}/bin/gu" /usr/bin/gu
+        log "${CYAN}安装 GraalVM native-image...${NC}"
+        "${GRAALVM_DIR}/bin/gu" install native-image
+    elif [[ -x "${GRAALVM_DIR}/bin/native-image" ]]; then
+        ln -sf "${GRAALVM_DIR}/bin/native-image" /usr/bin/native-image
+    fi
 
     # 清理
     rm -rf -- "$work_dir"

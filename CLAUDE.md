@@ -102,7 +102,7 @@ shellcheck lib/common_functions.sh
 
 ## Architecture
 
-**VPS Scripts** is a modular Bash toolkit for Linux VPS operations — diagnostics, benchmarking, service deployment, and system maintenance. Deployed via `curl | bash` from GitHub raw content. Licensed AGPL-3.0. Target distros (per version.json): Ubuntu 18.04+, Debian 10+, CentOS 7+, AlmaLinux/Rocky 8+, Alpine 3.10+. Architectures: x86_64, aarch64. Fedora and Arch have some community support but are not in the canonical compatibility list. The UI is in Chinese.
+**VPS Scripts** is a modular Bash toolkit for Linux VPS operations — diagnostics, benchmarking, service deployment, and system maintenance. Deployed via `curl | bash` from GitHub raw content. Licensed AGPL-3.0. Target distros (per version.json): Ubuntu 22.04+, Debian 12+, AlmaLinux/Rocky 8+, Alpine 3.22+. Architectures: x86_64, aarch64. Older EOL distros, Fedora, and Arch have best-effort support only and are not in the canonical compatibility list. The UI is in Chinese.
 
 ### Dual-launcher design
 
@@ -189,8 +189,8 @@ scripts/
 ├── performance_test/   # cpu_benchmark, disk_io, memory_benchmark, network_throughput
 ├── service_install/    # docker, nginx, mysql, postgresql, redis, nodejs, python, go, java,
 │                       #   ruby, rust, wordpress, jenkins, kubernetes, ldnmp,
-│                       #   panel installers: 1panel, aapanel, amh, btpanel, cyberpanel
-├── other_tools/        # bbr, fail2ban, nezha, swap, modern_cli
+│                       #   panel installers: 1panel, aapanel, amh, btpanel, cyberpanel, wppanel
+├── other_tools/        # bbr, fail2ban, frp, nezha, swap, modern_cli
 └── uninstall_scripts/  # clean_service_residues, rollback_system_environment,
 │                       #   clear_configuration_files, full_uninstall
 ```
@@ -201,7 +201,7 @@ Project-level defaults: package lists for basic/dev/monitor/security groups, ser
 
 ### Version metadata (`version.json`)
 
-Canonical source for project version (`1.1.31`), supported OS/arch, launcher URLs, update-check URL, and documentation index. The launcher reads this at runtime for update notifications. Config key `maintenance_state` is `active-modernization` — the project is under active development.
+Canonical source for project version (`1.1.32`), supported OS/arch, launcher URLs, update-check URL, and documentation index. The launcher reads this at runtime for update notifications. Config key `maintenance_state` is `active-modernization` — the project is under active development.
 
 ### Legacy changelog viewer (`update_log.sh`)
 

@@ -90,20 +90,15 @@ check_system() {
 
 # 选择安装脚本
 select_install_script() {
+    if [[ "$PANEL_VERSION" == "beta" ]]; then
+        log "${YELLOW}提示: 第三方测试版镜像证书已失效，自动回退至宝塔官方稳定安装源${NC}"
+    fi
     case $OS in
         ubuntu|debian)
-            if [[ "$PANEL_VERSION" == "beta" ]]; then
-                INSTALL_SCRIPT="https://io.bt.sy/install/install-ubuntu_6.0.sh"
-            else
-                INSTALL_SCRIPT="https://download.bt.cn/install/install-ubuntu_6.0.sh"
-            fi
+            INSTALL_SCRIPT="https://download.bt.cn/install/install-ubuntu_6.0.sh"
             ;;
         centos|rhel|fedora|rocky|almalinux)
-            if [[ "$PANEL_VERSION" == "beta" ]]; then
-                INSTALL_SCRIPT="https://io.bt.sy/install/install_6.0.sh"
-            else
-                INSTALL_SCRIPT="https://download.bt.cn/install/install_6.0.sh"
-            fi
+            INSTALL_SCRIPT="https://download.bt.cn/install/install_6.0.sh"
             ;;
         *)
             log "${RED}错误: 不支持的系统类型${NC}"

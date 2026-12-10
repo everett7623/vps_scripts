@@ -249,6 +249,16 @@
 - [x] LDNMP Docker Compose ELF magic guard; Beszel hub URL pin in upgrade-hardening
 - [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, and TASKS at `1.1.23`
 
+## 1.1.32 release
+
+- [x] Jenkins: rotate to `jenkins.io-2026.key`, drop 404 TUNA `debian-stable`, align RHEL key, default Java `17`
+- [x] Java: pin Oracle JDK 21 to `archive/jdk-21.0.12`; guard GraalVM `gu` on JDK 21+
+- [x] Redis: resolve latest version from `redis-hashes` (drop 404 `VERSION`); fallback `8.12.2`
+- [x] BT Panel: fall back from expired-cert `io.bt.sy` to official `download.bt.cn`
+- [x] Refresh runtime defaults (Node 24 LTS, Go 1.27.5, Python 3.13.18, aaPanel PHP 8.2/MySQL 8.0) and canonical OS matrix
+- [x] Move offline `abc.sd` to community legacy submenu; update Docker menu hint; strip `SESSION.md` BOM
+- [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, and TASKS at `1.1.32`
+
 ## 1.1.31 release
 
 - [x] neon-shell polish: shared menu helpers + bright ANSI alignment
