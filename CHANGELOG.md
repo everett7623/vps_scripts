@@ -4,6 +4,20 @@ All notable changes to this repository are documented here.
 
 ## Unreleased
 
+## 1.1.35 - 2026-12-19
+
+### Fixed
+- Overhauled `scripts/network_test/bandwidth_test.sh` (v2.1.0):
+  - Passed `--accept-license --accept-gdpr </dev/null` on every Ookla Speedtest run (fixing 45s per-node hang on pre-installed CLI EULA prompts), added Python `speedtest-cli` incompatibility detection, and added automatic nearest-server (`auto`) support.
+  - Added multi-source HTTPS GeoIP fallback (`ipapi.co` → `api.ip.sb` → `ipinfo.io`) using POSIX `sed` extraction, fixing `位置: 未知 | 运营商: 未知` when datacenter IPs hit `ipapi.co` rate limits.
+  - Fixed Quick Test (`1` / `--quick`) running all 13 associative-array keys (`echo ... | head -5` on a single line) so it deterministically runs 5 nodes (auto nearest + 4 regional nodes) plus CDN tests.
+  - Fixed `test_cdn_download()` using `IFS=':'` on `https://` URLs (which truncated every URL to `https`), replaced dead AWS/Linode/DigitalOcean URLs with live Cloudflare/OVH/Vultr endpoints, and switched measurements to `curl -w` + `awk`.
+  - Replaced all GNU-only `grep -oP` calls and `date +%s.%N` / `bc` math with POSIX `sed`/`awk` for Alpine/BusyBox compatibility, guarded `generate_summary()` when zero `Mbps` entries exist, and fixed `custom_speedtest()` (`--servers` + `|| true`).
+  - Replaced stacked double `print_header` banners and recursive `show_menu` calls with a single `neon-shell` header, `print_title` sub-sections, cached startup detection, and an EOF-safe `while true` loop.
+
+### Added
+- Behavioral mocked tests for `bandwidth_test.sh` in `tests/validate_network_test_resilience.sh` covering GeoIP rate-limit fallback, non-interactive EULA flags, 5-node quick-test limit, CDN URL parsing, zero-Mbps summary resilience, and interactive EOF exit.
+
 ## 1.1.34 - 2026-12-19
 
 ### Fixed
