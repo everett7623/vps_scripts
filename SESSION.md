@@ -45,7 +45,7 @@ Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refres
 | 1.1.32 | #59 | Jenkins 2026 key & TUNA apt drop; Oracle JDK 21 archive; Redis hashes lookup; BT beta fallback; runtime & OS matrix refresh; demote offline abc.sd |
 | 1.1.33 | #61 | `system_tools` 100% strict mode; `modern_cli` & `jenkins`/`nginx`/`postgresql` apt mocks; `.gitignore`; `code_review.md` & `DEVELOPMENT_GUIDE.md` refresh |
 | 1.1.34 | #63 | Fix `TEMP_DIR` config clobber & `EXIT` trap 1 across 8 net/perf scripts; overhaul `streaming_unlock_test.sh` + behavioral mock tests |
-| 1.1.35 | pending | Overhaul `bandwidth_test.sh` (EULA hang, GeoIP fallback, 5-node quick cap, CDN URL fix, POSIX parsing, single-header UI) + behavioral mock tests |
+| 1.1.35 | #65 | Overhaul `bandwidth_test.sh` (EULA hang, GeoIP fallback, 5-node quick cap, CDN URL fix, POSIX parsing, single-header UI) + behavioral mock tests |
 
 ## Decisions
 
