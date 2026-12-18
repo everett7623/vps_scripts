@@ -4,6 +4,18 @@ All notable changes to this repository are documented here.
 
 ## Unreleased
 
+## 1.1.33 - 2026-12-18
+
+### Added
+- `.gitignore` to keep local audit reports (`reports/`), sync conflict artifacts (`*.sync-conflict-*`), and OS/editor files out of accidental commits.
+- Mocked real-path coverage in `tests/validate_mocked_pkg_systemd.sh` for `modern_cli.sh` (`--status` / `--install`) and apt `signed-by` keyring flows in `jenkins.sh`, `nginx.sh`, and `postgresql.sh`.
+- Strict-mode (`set -euo pipefail`) enforcement for all 9 `scripts/system_tools/*.sh` modules in `tests/validate_system_tools.sh`.
+
+### Changed
+- Enabled `set -euo pipefail` with safe probe/conditional guards across the remaining 7 `scripts/system_tools/` modules (`change_hostname.sh`, `clean_system.sh`, `health_check.sh`, `optimize_system.sh`, `security_audit.sh`, `set_timezone.sh`, `system_info.sh`); all 49 first-party scripts now run under strict mode.
+- Added `VPS_OS_TYPE` / `VPS_SKIP_ROOT_CHECK` test-hook parity to `scripts/other_tools/modern_cli.sh`.
+- Refreshed `code_review.md` and `DEVELOPMENT_GUIDE.md` to reflect the current `1.1.33` baseline and full 52-test validation suite.
+
 ## 1.1.32 - 2026-12-10
 
 ### Changed

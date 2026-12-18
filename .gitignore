@@ -1,0 +1,13 @@
+# Local audit reports (kept off the public repository)
+reports/
+
+# Sync conflict copies and Syncthing local ignore rules
+*.sync-conflict-*
+.stignore
+
+# OS and editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~

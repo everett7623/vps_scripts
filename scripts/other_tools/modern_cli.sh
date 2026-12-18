@@ -36,6 +36,7 @@ else
     invalid_choice() { print_error "无效选项，请重新输入。"; sleep 1; }
     pause_for_menu() { echo ""; printf '%b[按任意键返回]%b\n' "${CYAN}" "${NC}"; read -n 1 -s -r || true; }
     check_root() {
+        [ "${VPS_SKIP_ROOT_CHECK:-0}" = 1 ] && return 0
         if [ "$(id -u)" -ne 0 ]; then
             print_error "安装操作需要 root 权限。"
             exit 1
@@ -96,7 +97,7 @@ declare -a INSTALL_CMD=()
 declare -a PACKAGES=()
 
 detect_package_manager() {
-    OS_TYPE=$(get_os_release)
+    OS_TYPE="${VPS_OS_TYPE:-$(get_os_release)}"
     case "${OS_TYPE}" in
         ubuntu|debian|kali)
             PKG_MANAGER="apt"

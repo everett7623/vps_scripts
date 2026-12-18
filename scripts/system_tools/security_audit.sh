@@ -4,8 +4,7 @@
 # Purpose: Read-only security baseline audit for VPS hosts.
 # ==============================================================================
 
-set -u
-set -o pipefail
+set -euo pipefail
 
 SCRIPT_PATH=$(readlink -f "$0")
 SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
@@ -81,11 +80,11 @@ sshd_effective_value() {
     local value=""
 
     if command_exists sshd; then
-        value=$(sshd -T 2>/dev/null | awk -v k="$(printf '%s' "${key}" | tr '[:upper:]' '[:lower:]')" '$1 == k {print $2; exit}')
+        value=$(sshd -T 2>/dev/null | awk -v k="$(printf '%s' "${key}" | tr '[:upper:]' '[:lower:]')" '$1 == k {print $2; exit}' || true)
     fi
 
     if [ -z "${value}" ] && [ -f /etc/ssh/sshd_config ]; then
-        value=$(awk -v k="${key}" 'tolower($1) == tolower(k) {print $2}' /etc/ssh/sshd_config 2>/dev/null | tail -n1)
+        value=$(awk -v k="${key}" 'tolower($1) == tolower(k) {print $2}' /etc/ssh/sshd_config 2>/dev/null | tail -n1 || true)
     fi
 
     printf '%s\n' "${value:-unknown}"
@@ -129,7 +128,7 @@ audit_firewall() {
     print_title "Firewall"
 
     if command_exists ufw; then
-        ufw status 2>/dev/null | head -n 5
+        ufw status 2>/dev/null | head -n 5 || true
         if ufw status 2>/dev/null | grep -qi "Status: active"; then
             ok "ufw is active."
             return 0
@@ -185,9 +184,9 @@ audit_ports() {
     fi
 
     if command_exists ss; then
-        ss -tulpen 2>/dev/null | awk 'NR == 1 || /LISTEN|udp/ {print}' | head -n 30
+        ss -tulpen 2>/dev/null | awk 'NR == 1 || /LISTEN|udp/ {print}' | head -n 30 || true
     elif command_exists netstat; then
-        netstat -tulpen 2>/dev/null | awk 'NR <= 2 || /LISTEN|udp/ {print}' | head -n 30
+        netstat -tulpen 2>/dev/null | awk 'NR <= 2 || /LISTEN|udp/ {print}' | head -n 30 || true
     else
         warn "Neither ss nor netstat is available."
     fi
@@ -200,7 +199,7 @@ audit_accounts() {
     print_title "Accounts"
 
     if [ "${EUID}" -eq 0 ]; then
-        empty_password_users=$(awk -F: '($2 == "") {print $1}' /etc/shadow 2>/dev/null | paste -sd', ' -)
+        empty_password_users=$(awk -F: '($2 == "") {print $1}' /etc/shadow 2>/dev/null | paste -sd', ' - || true)
         if [ -n "${empty_password_users}" ]; then
             critical "Users with empty passwords: ${empty_password_users}"
         else
@@ -210,8 +209,10 @@ audit_accounts() {
         warn "Run as root to audit empty-password accounts."
     fi
 
-    sudoers=$(getent group sudo 2>/dev/null | cut -d: -f4)
-    [ -z "${sudoers}" ] && sudoers=$(getent group wheel 2>/dev/null | cut -d: -f4)
+    sudoers=$(getent group sudo 2>/dev/null | cut -d: -f4 || true)
+    if [ -z "${sudoers}" ]; then
+        sudoers=$(getent group wheel 2>/dev/null | cut -d: -f4 || true)
+    fi
     printf "Privileged group members: %s\n" "${sudoers:-none detected}"
 }
 

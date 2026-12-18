@@ -872,4 +872,202 @@ ls -1 "${FU_BACKUP}"/full_uninstall_*/manifest.txt >/dev/null 2>&1 \
 ls -1 "${FU_BACKUP}"/full_uninstall_*/vps-command >/dev/null 2>&1 \
     || fail "full_uninstall command backup missing"
 
+# --- modern_cli real --status and --install path ---
+MODERN_CLI="${REPO_ROOT}/scripts/other_tools/modern_cli.sh"
+MCLI_BIN="${TMP_ROOT}/mcli_bin"
+MCLI_STUB="${TMP_ROOT}/mcli_stub"
+mkdir -p "${MCLI_BIN}" "${MCLI_STUB}"
+for dir in /usr/bin /bin; do
+    [ -d "${dir}" ] || continue
+    for exe in "${dir}"/*; do
+        name=${exe##*/}
+        case "${name}" in btop|rg|fd|fdfind|bat|batcat|fzf|jq|ncdu|restic|apt-get) continue ;; esac
+        [ -x "${exe}" ] && [ ! -e "${MCLI_BIN}/${name}" ] && ln -s "${exe}" "${MCLI_BIN}/${name}" 2>/dev/null || true
+    done
+done
+# Pre-install jq to verify already-installed tools are skipped.
+printf '#!/bin/bash\necho jq\n' > "${MCLI_STUB}/jq"
+chmod +x "${MCLI_STUB}/jq"
+cat > "${MCLI_STUB}/apt-get" <<EOF
+#!/bin/bash
+echo "apt-get \$*" >> "${CALL_LOG}"
+if [ "\${1:-}" = "install" ]; then
+    pkg="\${@: -1}"
+    case "\${pkg}" in
+        btop) cmd=btop ;;
+        ripgrep) cmd=rg ;;
+        fd-find) cmd=fdfind ;;
+        bat) cmd=batcat ;;
+        fzf) cmd=fzf ;;
+        jq) cmd=jq ;;
+        ncdu) cmd=ncdu ;;
+        restic) cmd=restic ;;
+        *) cmd="" ;;
+    esac
+    if [ -n "\${cmd}" ]; then
+        printf '#!/bin/bash\nexit 0\n' > "${MCLI_STUB}/\${cmd}"
+        chmod +x "${MCLI_STUB}/\${cmd}"
+    fi
+fi
+exit 0
+EOF
+chmod +x "${MCLI_STUB}/apt-get"
+
+: > "${CALL_LOG}"
+PATH="${MCLI_STUB}:${MCLI_BIN}" \
+VPS_OS_TYPE=debian VPS_SKIP_ROOT_CHECK=1 \
+    bash "${MODERN_CLI}" --status </dev/null >"${OUTPUT}" 2>&1 \
+    || fail "modern_cli --status failed"
+grep -Fq 'jq' "${OUTPUT}" || fail "modern_cli --status missing jq"
+grep -Fq '未安装' "${OUTPUT}" || fail "modern_cli --status missing uninstalled entries"
+
+: > "${CALL_LOG}"
+PATH="${MCLI_STUB}:${MCLI_BIN}" \
+VPS_OS_TYPE=debian VPS_SKIP_ROOT_CHECK=1 \
+    bash "${MODERN_CLI}" --install </dev/null >"${OUTPUT}" 2>&1 \
+    || fail "modern_cli --install failed"
+expect_call '^apt-get update -qq$'
+expect_call '^apt-get install -y -qq btop$'
+expect_call '^apt-get install -y -qq ripgrep$'
+expect_call '^apt-get install -y -qq fd-find$'
+expect_call '^apt-get install -y -qq restic$'
+if grep -Eq '^apt-get install -y -qq jq$' "${CALL_LOG}"; then
+    fail "modern_cli reinstalled already-present jq"
+fi
+grep -Fq '现代 CLI 工具包已就绪' "${OUTPUT}" || fail "modern_cli --install did not report ready"
+
+# --- service_install apt signed-by keyring real paths (jenkins / nginx / postgresql) ---
+SVC_ROOT="${TMP_ROOT}/svc_apt"
+SVC_KEYRINGS="${SVC_ROOT}/keyrings"
+SVC_SOURCES="${SVC_ROOT}/sources.list.d"
+SVC_STUB="${SVC_ROOT}/bin"
+mkdir -p "${SVC_KEYRINGS}" "${SVC_SOURCES}" "${SVC_STUB}"
+
+cat > "${SVC_STUB}/apt-get" <<EOF
+#!/bin/bash
+echo "apt-get \$*" >> "${CALL_LOG}"
+exit 0
+EOF
+cat > "${SVC_STUB}/curl" <<EOF
+#!/bin/bash
+echo "curl \$*" >> "${CALL_LOG}"
+out=""
+while [ "\$#" -gt 0 ]; do
+    case "\$1" in
+        -o) out="\$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+[ -n "\${out}" ] && printf '%s\n' '-----BEGIN PGP PUBLIC KEY BLOCK-----' > "\${out}"
+exit 0
+EOF
+cat > "${SVC_STUB}/wget" <<EOF
+#!/bin/bash
+echo "wget \$*" >> "${CALL_LOG}"
+out=""
+while [ "\$#" -gt 0 ]; do
+    case "\$1" in
+        -O) out="\$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+[ -n "\${out}" ] && printf '%s\n' '-----BEGIN PGP PUBLIC KEY BLOCK-----' > "\${out}"
+exit 0
+EOF
+cat > "${SVC_STUB}/gpg" <<EOF
+#!/bin/bash
+echo "gpg \$*" >> "${CALL_LOG}"
+out=""
+while [ "\$#" -gt 0 ]; do
+    case "\$1" in
+        -o) out="\$2"; shift 2 ;;
+        *) shift ;;
+    esac
+done
+[ -n "\${out}" ] && printf 'MOCK_KEYRING\n' > "\${out}"
+exit 0
+EOF
+cat > "${SVC_STUB}/lsb_release" <<'EOF'
+#!/bin/bash
+echo "bookworm"
+EOF
+chmod +x "${SVC_STUB}/apt-get" "${SVC_STUB}/curl" "${SVC_STUB}/wget" "${SVC_STUB}/gpg" "${SVC_STUB}/lsb_release"
+
+extract_func() {
+    local file="$1"
+    local fn="$2"
+    awk -v f="${fn}() {" '$0 == f { on = 1 } on { print } on && /^}/ { exit }' "${file}"
+}
+
+# 1) Jenkins apt signed-by keyring (2026 key, official repo even with --china-mirror)
+JENKINS_FUNC="${SVC_ROOT}/jenkins_pkg.sh"
+extract_func "${REPO_ROOT}/scripts/service_install/jenkins.sh" "install_package" > "${JENKINS_FUNC}"
+: > "${CALL_LOG}"
+PATH="${SVC_STUB}:${PATH}" \
+VPS_APT_KEYRINGS_DIR="${SVC_KEYRINGS}" \
+VPS_APT_JENKINS_LIST="${SVC_SOURCES}/jenkins.list" \
+    bash -c '
+        set -euo pipefail
+        OS="debian"; JENKINS_VERSION="lts"; USE_CHINA_MIRROR=true
+        RED=""; GREEN=""; YELLOW=""; CYAN=""; NC=""
+        log() { echo "$*"; }
+        source "$1"
+        install_package
+    ' _ "${JENKINS_FUNC}" >"${OUTPUT}" 2>&1 || fail "jenkins install_package mock failed"
+[ -f "${SVC_KEYRINGS}/jenkins-keyring.gpg" ] || fail "jenkins keyring file missing"
+grep -Fq "deb [signed-by=${SVC_KEYRINGS}/jenkins-keyring.gpg] https://pkg.jenkins.io/debian-stable binary/" \
+    "${SVC_SOURCES}/jenkins.list" || fail "jenkins.list missing expected signed-by official repo"
+expect_call '^curl .*jenkins\.io-2026\.key'
+expect_call '^gpg --dearmor -o '
+expect_call '^apt-get install -y jenkins$'
+
+# 2) Nginx apt signed-by keyring (stable repo)
+NGINX_FUNC="${SVC_ROOT}/nginx_repo.sh"
+{
+    extract_func "${REPO_ROOT}/scripts/service_install/nginx.sh" "download_to_file"
+    extract_func "${REPO_ROOT}/scripts/service_install/nginx.sh" "install_nginx_repo"
+} > "${NGINX_FUNC}"
+: > "${CALL_LOG}"
+PATH="${SVC_STUB}:${PATH}" \
+VPS_APT_KEYRINGS_DIR="${SVC_KEYRINGS}" \
+VPS_APT_NGINX_LIST="${SVC_SOURCES}/nginx.list" \
+    bash -c '
+        set -euo pipefail
+        OS="debian"
+        log_info() { echo "$*"; }
+        error_exit() { echo "$*" >&2; exit 1; }
+        source "$1"
+        install_nginx_repo stable
+    ' _ "${NGINX_FUNC}" >"${OUTPUT}" 2>&1 || fail "nginx install_nginx_repo mock failed"
+[ -f "${SVC_KEYRINGS}/nginx-signing.gpg" ] || fail "nginx keyring file missing"
+grep -Fq "deb [signed-by=${SVC_KEYRINGS}/nginx-signing.gpg] https://nginx.org/packages/debian/ bookworm nginx" \
+    "${SVC_SOURCES}/nginx.list" || fail "nginx.list missing expected signed-by repo"
+expect_call 'nginx_signing\.key'
+expect_call '^apt-get install -y nginx$'
+
+# 3) PostgreSQL apt signed-by keyring (PGDG repo)
+PG_FUNC="${SVC_ROOT}/pg_repo.sh"
+{
+    extract_func "${REPO_ROOT}/scripts/service_install/postgresql.sh" "download_to_temp"
+    extract_func "${REPO_ROOT}/scripts/service_install/postgresql.sh" "add_postgresql_repo"
+} > "${PG_FUNC}"
+: > "${CALL_LOG}"
+PATH="${SVC_STUB}:${PATH}" \
+VPS_APT_KEYRINGS_DIR="${SVC_KEYRINGS}" \
+VPS_APT_PGDG_LIST="${SVC_SOURCES}/pgdg.list" \
+    bash -c '
+        set -euo pipefail
+        OS="debian"
+        RED=""; GREEN=""; YELLOW=""; CYAN=""; NC=""
+        log() { echo "$*"; }
+        error_exit() { echo "$*" >&2; exit 1; }
+        source "$1"
+        add_postgresql_repo
+    ' _ "${PG_FUNC}" >"${OUTPUT}" 2>&1 || fail "postgresql add_postgresql_repo mock failed"
+[ -f "${SVC_KEYRINGS}/postgresql-archive-keyring.gpg" ] || fail "postgresql keyring file missing"
+grep -Fq "deb [signed-by=${SVC_KEYRINGS}/postgresql-archive-keyring.gpg] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" \
+    "${SVC_SOURCES}/pgdg.list" || fail "pgdg.list missing expected signed-by repo"
+expect_call 'ACCC4CF8\.asc'
+expect_call '^apt-get update$'
+
 echo "Mocked pkg/systemd real-path checks are valid."

@@ -4,8 +4,7 @@
 # Purpose: Read-only VPS health check for common operational risks.
 # ==============================================================================
 
-set -u
-set -o pipefail
+set -euo pipefail
 
 SCRIPT_PATH=$(readlink -f "$0")
 SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
@@ -141,7 +140,7 @@ check_disk() {
 
     print_title "Disk"
 
-    df -hP 2>/dev/null | awk 'NR == 1 || $1 ~ "^/dev/"'
+    df -hP 2>/dev/null | awk 'NR == 1 || $1 ~ "^/dev/"' || true
 
     while IFS= read -r line; do
         mount=$(awk '{print $6}' <<< "${line}")
@@ -189,7 +188,9 @@ check_services() {
         fi
     done
 
-    [ "${found}" = false ] && warn "No common core services were detected through systemctl."
+    if [ "${found}" = false ]; then
+        warn "No common core services were detected through systemctl."
+    fi
 }
 
 check_reboot_and_time() {
@@ -202,7 +203,7 @@ check_reboot_and_time() {
     fi
 
     if command_exists timedatectl; then
-        timedatectl status 2>/dev/null | sed -n '1,6p'
+        timedatectl status 2>/dev/null | sed -n '1,6p' || true
     else
         printf "Current time: %s\n" "$(date '+%Y-%m-%d %H:%M:%S %Z')"
     fi

@@ -2,9 +2,9 @@
 
 ## Current State
 
-The repository currently exposes version metadata through `version.json`, with the active project version listed as `1.1.32`.
+The repository currently exposes version metadata through `version.json`, with the active project version listed as `1.1.33`.
 
-The public tag history starts at `v1.0.0`. Version `1.1.32` is a backward-compatible patch release that fixes upstream breakages (Jenkins 2026 key and TUNA apt 404, Oracle JDK 21 archive, Redis version lookup, BT beta expired TLS), refreshes EOL runtime defaults and the supported OS matrix, and demotes the offline `abc.sd` catalog entry. Release tags and GitHub Releases are published as explicit release operations.
+The public tag history starts at `v1.0.0`. Version `1.1.33` is a backward-compatible patch release that enables `set -euo pipefail` across all `system_tools` scripts, extends mocked real-path coverage to `modern_cli` and `jenkins`/`nginx`/`postgresql` apt keyring flows, adds `.gitignore`, and refreshes `code_review.md` and `DEVELOPMENT_GUIDE.md`. Release tags and GitHub Releases are published as explicit release operations.
 
 ## Recommended Policy
 

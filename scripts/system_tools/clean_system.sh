@@ -4,9 +4,8 @@
 # Purpose: Safer system cleanup workflow with analysis, dry-run, and guardrails.
 # ==============================================================================
 
-set -u
+set -euo pipefail
 export DEBIAN_FRONTEND="${DEBIAN_FRONTEND:-noninteractive}"
-set -o pipefail
 
 SCRIPT_PATH=$(readlink -f "$0")
 SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
@@ -654,13 +653,17 @@ main() {
 
     if [ "${DEEP_CLEAN}" = true ] && [ "${AUTO_CONFIRM}" = true ]; then
         run_deep_profile
-        [ "${DRY_RUN}" = false ] && generate_report
+        if [ "${DRY_RUN}" = false ]; then
+            generate_report
+        fi
         exit 0
     fi
 
     if [ "${AUTO_CONFIRM}" = true ]; then
         run_standard_profile
-        [ "${DRY_RUN}" = false ] && generate_report
+        if [ "${DRY_RUN}" = false ]; then
+            generate_report
+        fi
         exit 0
     fi
 
