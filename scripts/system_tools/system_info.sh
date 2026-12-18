@@ -4,8 +4,7 @@
 # Purpose: Consistent VPS system inventory report with safer fallbacks.
 # ==============================================================================
 
-set -u
-set -o pipefail
+set -euo pipefail
 
 SCRIPT_PATH=$(readlink -f "$0")
 SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
@@ -134,7 +133,7 @@ read_load_average() {
 
 read_memory_stat() {
     local key="$1"
-    awk -v k="${key}" '$1 == k ":" {print $2}' /proc/meminfo 2>/dev/null
+    awk -v k="${key}" '$1 == k ":" {print $2}' /proc/meminfo 2>/dev/null || true
 }
 
 to_mb() {
@@ -148,7 +147,7 @@ get_system_overview() {
     print_kv "操作系统" "$(read_os_name)"
     print_kv "内核版本" "$(uname -r)"
     print_kv "系统架构" "$(uname -m)"
-    print_kv "运行时间" "$(uptime -p 2>/dev/null | sed 's/^up //')"
+    print_kv "运行时间" "$(uptime -p 2>/dev/null | sed 's/^up //' || true)"
     print_kv "系统时间" "$(date '+%Y-%m-%d %H:%M:%S %Z')"
     print_kv "系统时区" "$(read_timezone)"
 }
@@ -162,7 +161,7 @@ get_cpu_details() {
     print_title "CPU"
 
     cpu_model=$(awk -F': *' '/model name/ {print $2; exit}' /proc/cpuinfo 2>/dev/null || true)
-    cpu_cores=$(nproc 2>/dev/null || awk '/^processor/ {count++} END {print count+0}' /proc/cpuinfo 2>/dev/null)
+    cpu_cores=$(nproc 2>/dev/null || awk '/^processor/ {count++} END {print count+0}' /proc/cpuinfo 2>/dev/null || echo 1)
     cpu_freq=$(awk -F': *' '/cpu MHz/ {print $2; exit}' /proc/cpuinfo 2>/dev/null || true)
     cpu_usage=$(read_cpu_usage)
 
@@ -223,10 +222,10 @@ get_disk_details() {
     print_title "磁盘"
     printf "%b  %-14s %-8s %-8s %-8s %-7s %s%b\n" "${CYAN}" "挂载点" "容量" "已用" "可用" "使用率" "设备" "${NC}"
 
-    df -hP 2>/dev/null | awk '$1 ~ "^/dev/" {printf "  %-14s %-8s %-8s %-8s %-7s %s\n", $6, $2, $3, $4, $5, $1}'
+    df -hP 2>/dev/null | awk '$1 ~ "^/dev/" {printf "  %-14s %-8s %-8s %-8s %-7s %s\n", $6, $2, $3, $4, $5, $1}' || true
 
     if df --help 2>&1 | grep -q -- "--total"; then
-        total_line=$(df -hP --total 2>/dev/null | awk '$1 == "total" {print $2 "|" $3 "|" $5}')
+        total_line=$(df -hP --total 2>/dev/null | awk '$1 == "total" {print $2 "|" $3 "|" $5}' || true)
         if [ -n "${total_line}" ]; then
             echo ""
             print_kv "总计" "容量 $(cut -d'|' -f1 <<<"${total_line}")，已用 $(cut -d'|' -f2 <<<"${total_line}")，使用率 $(cut -d'|' -f3 <<<"${total_line}")"
@@ -248,12 +247,12 @@ get_network_details() {
     print_title "网络"
 
     if command_exists ip; then
-        interfaces=$(ip -o link show 2>/dev/null | awk -F': ' '$2 != "lo" {print $2}' | cut -d'@' -f1)
+        interfaces=$(ip -o link show 2>/dev/null | awk -F': ' '$2 != "lo" {print $2}' | cut -d'@' -f1 || true)
         for iface in ${interfaces}; do
-            ipv4=$(ip -o -4 addr show dev "${iface}" scope global 2>/dev/null | awk '{print $4}' | head -n1)
-            ipv6=$(ip -o -6 addr show dev "${iface}" scope global 2>/dev/null | awk '{print $4}' | head -n1)
-            mac=$(ip link show "${iface}" 2>/dev/null | awk '/link\/ether/ {print $2; exit}')
-            state=$(ip link show "${iface}" 2>/dev/null | awk '/state/ {for (i=1; i<=NF; i++) if ($i == "state") {print $(i+1); exit}}')
+            ipv4=$(ip -o -4 addr show dev "${iface}" scope global 2>/dev/null | awk '{print $4}' | head -n1 || true)
+            ipv6=$(ip -o -6 addr show dev "${iface}" scope global 2>/dev/null | awk '{print $4}' | head -n1 || true)
+            mac=$(ip link show "${iface}" 2>/dev/null | awk '/link\/ether/ {print $2; exit}' || true)
+            state=$(ip link show "${iface}" 2>/dev/null | awk '/state/ {for (i=1; i<=NF; i++) if ($i == "state") {print $(i+1); exit}}' || true)
 
             if [ -n "${ipv4}" ] || [ "${state:-DOWN}" = "UP" ]; then
                 print_kv "网卡" "${iface} (${state:-未知})"
@@ -280,7 +279,7 @@ get_network_details() {
     fi
 
     if [ -f /etc/resolv.conf ]; then
-        print_kv "DNS" "$(awk '/^nameserver/ {print $2}' /etc/resolv.conf | paste -sd', ' -)"
+        print_kv "DNS" "$(awk '/^nameserver/ {print $2}' /etc/resolv.conf 2>/dev/null | paste -sd', ' - || true)"
     fi
 }
 
@@ -342,7 +341,9 @@ get_service_status() {
         fi
     done
 
-    [ "${found_any}" = false ] && print_warn "未检测到监控列表中的常见服务。"
+    if [ "${found_any}" = false ]; then
+        print_warn "未检测到监控列表中的常见服务。"
+    fi
 }
 
 get_user_details() {
@@ -353,7 +354,7 @@ get_user_details() {
     if command_exists last; then
         echo ""
         printf "%b最近登录:%b\n" "${CYAN}" "${NC}"
-        last -n 5 2>/dev/null | head -n 5 | awk 'NF >= 6 {printf "  %-10s %-17s %-4s %-3s %s\n", $1, $3, $4, $5, $6}'
+        last -n 5 2>/dev/null | head -n 5 | awk 'NF >= 6 {printf "  %-10s %-17s %-4s %-3s %s\n", $1, $3, $4, $5, $6}' || true
     fi
 }
 

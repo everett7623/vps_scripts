@@ -52,7 +52,7 @@ REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_system_tools.sh
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_common_helpers.sh
 ```
 
-### Installer safety (all 11 core installers)
+### Installer safety & hardening
 ```bash
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_docker_installer_safety.sh
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_python_installer_safety.sh
@@ -63,6 +63,24 @@ REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_nginx_installer_safety.sh
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_mysql_installer_safety.sh
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_postgresql_installer_safety.sh
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_redis_installer_safety.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_nodejs_installer_safety.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_ruby_installer_safety.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_rust_installer_safety.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_jenkins_installer_safety.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_ldnmp_installer_safety.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_service_install_strict_mode.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_upgrade_hardening.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_noninteractive_package_ops.sh
+```
+
+### Behavioral, dry-run & mocked real-path checks
+```bash
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_dry_run_behavior.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_mocked_runtime_smoke.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_mocked_pkg_systemd.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_network_test_resilience.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_performance_test_resilience.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_category_resilience.sh
 ```
 
 ### Input contract & runtime
@@ -72,7 +90,7 @@ REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_remote_module_runtime.sh
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_execution_safety.sh
 ```
 
-### UI, loader & misc
+### UI, loader, privacy & release metadata
 ```bash
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_ui_framework.sh
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_ui_layout.sh
@@ -81,6 +99,9 @@ REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_loader_performance.sh
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_menu_eof.sh
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_command_install.sh
 REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_legacy_launcher_policy.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_launcher_privacy.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_bootstrap_command.sh
+REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_release_metadata.sh
 ```
 
 ### Static analysis (if shellcheck installed)

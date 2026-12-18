@@ -4,8 +4,7 @@
 # Purpose: Conservative VPS tuning with backups, logging, and safer defaults.
 # ==============================================================================
 
-set -u
-set -o pipefail
+set -euo pipefail
 
 SCRIPT_PATH=$(readlink -f "$0")
 SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
@@ -410,11 +409,15 @@ EOF
         else
             rm -f -- "${changed_file}"
         fi
-        [ -n "${previous_copy}" ] && rm -f -- "${previous_copy}"
+        if [ -n "${previous_copy}" ]; then
+            rm -f -- "${previous_copy}"
+        fi
         print_error "sshd -t 校验失败，已还原 ${changed_file}，未重载 SSH。"
         return 1
     fi
-    [ -n "${previous_copy}" ] && rm -f -- "${previous_copy}"
+    if [ -n "${previous_copy}" ]; then
+        rm -f -- "${previous_copy}"
+    fi
 
     if command_exists systemctl; then
         run_logged_command "reload sshd" systemctl reload sshd || run_logged_command "reload ssh" systemctl reload ssh || true

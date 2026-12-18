@@ -4,8 +4,7 @@
 # Purpose: Structured timezone management with backup, validation, and NTP setup.
 # ==============================================================================
 
-set -u
-set -o pipefail
+set -euo pipefail
 
 SCRIPT_PATH=$(readlink -f "$0")
 SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
@@ -259,7 +258,7 @@ show_common_timezones() {
 search_timezones() {
     local keyword="$1"
     [ -n "${keyword}" ] || return 0
-    get_all_timezones | grep -i -- "${keyword}" | head -20
+    get_all_timezones | grep -i -- "${keyword}" | head -20 || true
 }
 
 get_timezone_by_number() {

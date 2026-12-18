@@ -29,6 +29,10 @@ for relative_path in "${FILES[@]}"; do
         exit 1
     fi
     bash -n "${target}"
+    if ! grep -Fq 'set -euo pipefail' "${target}"; then
+        echo "Missing strict mode (set -euo pipefail): ${relative_path}" >&2
+        exit 1
+    fi
 done
 
-echo "System tools syntax is valid."
+echo "System tools syntax and strict mode are valid."

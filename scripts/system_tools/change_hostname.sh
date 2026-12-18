@@ -4,8 +4,7 @@
 # Purpose: Safer hostname management with backups, verification, and rollback.
 # ==============================================================================
 
-set -u
-set -o pipefail
+set -euo pipefail
 
 SCRIPT_PATH=$(readlink -f "$0")
 SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
@@ -390,15 +389,17 @@ restore_backup() {
         return 1
     }
 
-    [ -f "${backup_path}/$(basename -- "${HOSTNAME_FILE}")" ] && \
+    if [ -f "${backup_path}/$(basename -- "${HOSTNAME_FILE}")" ]; then
         cp -a "${backup_path}/$(basename -- "${HOSTNAME_FILE}")" "${HOSTNAME_FILE}"
-    [ -f "${backup_path}/$(basename -- "${HOSTS_FILE}")" ] && \
+    fi
+    if [ -f "${backup_path}/$(basename -- "${HOSTS_FILE}")" ]; then
         cp -a "${backup_path}/$(basename -- "${HOSTS_FILE}")" "${HOSTS_FILE}"
+    fi
     if [ -z "${VPS_HOSTNAME_FILE:-}" ]; then
-        [ -f "${backup_path}/network" ] && cp -a "${backup_path}/network" /etc/sysconfig/network
-        [ -f "${backup_path}/mailname" ] && cp -a "${backup_path}/mailname" /etc/mailname
-        [ -f "${backup_path}/main.cf" ] && cp -a "${backup_path}/main.cf" /etc/postfix/main.cf
-        [ -f "${backup_path}/cloud.cfg" ] && cp -a "${backup_path}/cloud.cfg" /etc/cloud/cloud.cfg
+        if [ -f "${backup_path}/network" ]; then cp -a "${backup_path}/network" /etc/sysconfig/network; fi
+        if [ -f "${backup_path}/mailname" ]; then cp -a "${backup_path}/mailname" /etc/mailname; fi
+        if [ -f "${backup_path}/main.cf" ]; then cp -a "${backup_path}/main.cf" /etc/postfix/main.cf; fi
+        if [ -f "${backup_path}/cloud.cfg" ]; then cp -a "${backup_path}/cloud.cfg" /etc/cloud/cloud.cfg; fi
     fi
 
     if command_exists hostnamectl; then
@@ -464,7 +465,7 @@ rollback_latest() {
 show_current_hostname() {
     print_header "当前主机名"
     printf "%b%-18s%b %s\n" "${CYAN}" "主机名:" "${NC}" "$(current_hostname)"
-    printf "%b%-18s%b %s\n" "${CYAN}" "主要 IP:" "${NC}" "$(hostname -I 2>/dev/null | awk '{print $1}')"
+    printf "%b%-18s%b %s\n" "${CYAN}" "主要 IP:" "${NC}" "$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
 }
 
 preview_change() {
@@ -476,7 +477,9 @@ preview_change() {
     printf '[DRY-RUN] 主机名 %s -> %s\n' "${old_name}" "${new_name}"
     printf '[DRY-RUN] 备份到 %s/backup_<时间戳>\n' "${BACKUP_DIR}"
     for file in "${HOSTNAME_FILE}" "${HOSTS_FILE}" /etc/sysconfig/network /etc/mailname /etc/postfix/main.cf /etc/cloud/cloud.cfg; do
-        [ -f "${file}" ] && printf '[DRY-RUN] 更新 %s\n' "${file}"
+        if [ -f "${file}" ]; then
+            printf '[DRY-RUN] 更新 %s\n' "${file}"
+        fi
     done
     printf '[DRY-RUN] hostnamectl set-hostname %s，重启 systemd-hostnamed/rsyslog（postfix 若运行）\n' "${new_name}"
 }

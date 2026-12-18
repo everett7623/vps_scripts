@@ -249,6 +249,14 @@
 - [x] LDNMP Docker Compose ELF magic guard; Beszel hub URL pin in upgrade-hardening
 - [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, and TASKS at `1.1.23`
 
+## 1.1.33 release
+
+- [x] Enable `set -euo pipefail` across all remaining 7 `system_tools` scripts and enforce via `tests/validate_system_tools.sh`
+- [x] Extend `tests/validate_mocked_pkg_systemd.sh` to cover `modern_cli.sh` and `jenkins`/`nginx`/`postgresql` apt `signed-by` keyring flows
+- [x] Add `.gitignore` for `reports/`, `*.sync-conflict-*`, and OS/editor artifacts
+- [x] Refresh `code_review.md` and `DEVELOPMENT_GUIDE.md` to current baseline
+- [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, and TASKS at `1.1.33`
+
 ## 1.1.32 release
 
 - [x] Jenkins: rotate to `jenkins.io-2026.key`, drop 404 TUNA `debian-stable`, align RHEL key, default Java `17`

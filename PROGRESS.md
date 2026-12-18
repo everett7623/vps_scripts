@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-Version 1.1.32 fixes upstream breakages (Jenkins 2026 signing key + retired TUNA apt mirror, Oracle JDK 21 archive URL, Redis version lookup via `redis-hashes`, expired-cert BT beta mirror), refreshes EOL runtime defaults and the supported OS matrix, and demotes the offline `abc.sd` catalog entry.
+Version 1.1.33 brings strict-mode (`set -euo pipefail`) coverage to 100% of all 49 first-party scripts (adding the remaining 7 `system_tools` modules), extends `validate_mocked_pkg_systemd.sh` to `modern_cli.sh` and `jenkins`/`nginx`/`postgresql` apt keyring flows, adds `.gitignore`, and refreshes `code_review.md` and `DEVELOPMENT_GUIDE.md`.
 
 Next work: periodic catalog URL re-check each release; kernel rollback stays interactive-only.
 
@@ -54,6 +54,7 @@ Next work: periodic catalog URL re-check each release; kernel rollback stays int
 - Moved the Nezha agent to the current `nezhahq/agent` v1+ release with upstream `checksums.txt` SHA-256 verification and a `600` config file
 - Added `--dry-run`/`--target`/`--yes` to the three legacy uninstall helpers with `/var/backups/vps_scripts` backups, in-process batch mode, `/swapfile`-only swap rollback, and `sshd -t`-guarded SSH restore
 - Added `--status`/`--dry-run` to the Docker installer wrappe
+- All 9 `system_tools` scripts on `set -euo pipefail`; `modern_cli` & `jenkins`/`nginx`/`postgresql` apt keyring mocks; `.gitignore`; `code_review.md` & `DEVELOPMENT_GUIDE.md` refresh (1.1.33)
 - Jenkins 2026 key + drop TUNA apt 404; Oracle JDK 21 archive + GraalVM `gu` guard; Redis `redis-hashes` lookup; BT beta fallback; runtime & OS matrix refresh; demote offline `abc.sd` (1.1.32)
 - neon-shell polish; hub/submenu menus; shared helpers; PRODUCT.md/DESIGN.md (1.1.31)
 - Docker CE yum validate; LDNMP RPM/key temp paths; DaoCloud mirror; wppanel bash -n (1.1.30)
@@ -98,7 +99,7 @@ Next work: periodic catalog URL re-check each release; kernel rollback stays int
 
 ### Documentation and release metadata
 
-- Updated `version.json`, config, launcher, README badge, and version policy to 1.1.32
+- Updated `version.json`, config, launcher, README badge, and version policy to 1.1.33
 - Updated `CHANGELOG.md`, `TASKS.md`, `PROGRESS.md`, `PRIVACY.md`, and development guidance
 - Recorded the next safety round around the four first-party `other_tools` scripts
 

@@ -1,46 +1,32 @@
 # Code Review
 
-This file captures current high-priority findings and the next review direction.
+This file captures current review status, resolved historical findings, and the next engineering priorities.
 
-## Current State (2026-07-15)
+## Current State (2026-12-18, v1.1.33)
 
-Version 1.1.1 fixes the persistent-command startup gap reported in Issue #1. The managed `vps` shortcut is installed automatically on the first interactive root launch, while unrelated commands remain protected from automatic overwrite.
+All 49 first-party scripts across `system_tools`, `network_test`, `performance_test`, `service_install`, `other_tools`, and `uninstall_scripts` now enforce `set -euo pipefail`, non-interactive `DEBIAN_FRONTEND` for apt callers, isolated `mktemp` downloads, `signed-by` apt keyrings, and verified checksums/ELF/PGP checks where upstream publishes digests.
 
-## Findings
-
-### High (open)
-
-- `scripts/other_tools/bbr.sh` replaces the complete `/etc/sysctl.conf`; it must use a dedicated drop-in and restore only project-owned settings.
-- `scripts/other_tools/swap.sh` runs `swapoff -a`, recreates `/swapfile`, and appends to `/etc/fstab` without deduplication; repeated execution can disrupt unrelated swap devices.
-- `scripts/other_tools/fail2ban.sh` replaces `jail.local` and assumes one SSH log path/filter layout across distributions.
-- `scripts/other_tools/nezha.sh` writes user-supplied server, port, and secret values directly into a systemd unit without sufficient validation or escaping.
+## Open Engineering Priorities
 
 ### Medium (open)
 
-- Several third-party launcher entries still use `curl | sh`, process substitution, fixed `amd64` downloads, or files in the current directory.
-- `install_deps.sh` has a very broad “all tools” scope and may configure extra repositories; narrower groups and clearer previews would reduce blast radius.
-- Tests are strong on syntax and static policy but still light on container-based behavior and idempotency.
+- **Shared library adoption in `service_install/`**: 20 of 21 `service_install/` scripts still inline legacy `0;3x` colors, `log()`, `error_exit()`, and OS detection instead of sourcing `lib/common_functions.sh` (`neon-shell` bright ANSI + shared helpers); 13 of 21 still write predictable `/tmp/<name>_install_<timestamp>.log` paths instead of `resolve_log_dir` / `mktemp`.
+- **`--dry-run` / `--status` parity in `service_install/`**: Currently only `docker.sh` supports `--dry-run` and only `docker.sh` / `ldnmp.sh` support `--status`.
+- **Mocked real-path coverage for remaining `service_install/` modules**: `tests/validate_mocked_pkg_systemd.sh` covers `system_tools` mutators, `other_tools` (all 6 including `modern_cli.sh`), `uninstall_scripts` (all 4), and initial `service_install` apt/keyring flows (`jenkins`, `nginx`, `postgresql`), while the remaining 18 service installers still rely primarily on static safety gates.
+- **Multi-distro container E2E CI**: GitHub Actions currently runs `ShellCheck` and the offline validation suite on `ubuntu-latest`; adding lightweight Debian 12 / Ubuntu 24.04 / Rocky 9 / Alpine 3.22 container smoke checks (`--help` / `--dry-run`) would validate the canonical compatibility matrix end-to-end.
+- **Kubernetes baseline modernization**: `kubernetes.sh` still defaults to `1.28.4` (EOL) with `Metrics Server v0.7.2`, `Dashboard v2.7.0`, and `ingress-nginx v1.8.2` while preserving the CRI-O `<=1.28` guard.
 
-### Completed in 1.1.0
+### Low (open)
 
-- Hardened all 21 service installers with strict-mode coverage
-- Hardened network and performance scripts with strict mode and safe temporary directories
-- Added launcher syntax checks and temporary execution for first-party modules
-- Added a first-party modern CLI toolkit with non-interactive status/install flags
-- Made ShellCheck error findings gating in CI
-- Removed implicit launcher analytics/counter requests
-- Repaired the stale removed-directory validation
-- Synchronized project metadata and documentation at version 1.1.0
+- Three network diagnostic scripts (`backhaul_route_test.sh`, `network_quality_test.sh`, `streaming_unlock_test.sh`) query `http://ip-api.com/json/` over plain HTTP for read-only GeoIP lookup (free tier limitation; not an executable download).
 
-### Completed in 1.1.1
+## Resolved Historical Findings (v1.1.2 - v1.1.33)
 
-- Added idempotent automatic installation for the managed `vps` command
-- Added forced, disabled, non-interactive, and unrelated-command collision coverage
-- Updated the public shortcut workflow and synchronized patch-release metadata
-
-## Next Recommended Review Targets
-
-1. BBR and Swap configuration ownership/idempotency
-2. Fail2ban and Nezha input/configuration safety
-3. Architecture-aware wrappers for cloudflared, Caddy, and other third-party installers
-4. Container-based behavioral tests on Debian, Ubuntu, Rocky/Alma, and Alpine
+- `bbr.sh`: Migrated to project-owned `/etc/sysctl.d/99-vps-bbr.conf` drop-in with reversible rollback (`1.1.2` / `1.1.8`).
+- `swap.sh`: Idempotent `/etc/fstab` rewrite, `VPS_SWAP_FILE`-only `swapoff` (never `swapoff -a`), disk-space precheck, abort on `swapoff` failure (`1.1.2` / `1.1.9`).
+- `fail2ban.sh`: Preserves existing jail configs via drop-in, distro-aware SSH logging, `--yes` non-interactive mode (`1.1.2` / `1.1.8`).
+- `nezha.sh` & `frp.sh`: Upstream release SHA-256 verification, `600` config files, no secrets in systemd CLI, validated inputs and mocked real-path tests (`1.1.3` / `1.1.5` / `1.1.15`).
+- Third-party launcher entries: Isolated temp download + `[y/N]` confirmation + `bash -n`; architecture-aware ELF-verified wrappers for Caddy, cloudflared, Speedtest CLI, and LDNMP Compose (`1.1.2` - `1.1.27`).
+- `install_deps.sh`: Scoped third-party repositories (Docker/NodeSource added only when selected), `--dry-run`, `--yes`, `resolve_log_dir`, and mocked real-path tests (`1.1.7` / `1.1.9` / `1.1.10`).
+- Supply-chain hardening: Zero `curl -k` / `--no-check-certificate`, zero `apt-key add`, `signed-by` keyrings across all apt installers, verified checksums/PGP for Go/Node/Python/Ruby/Rust/Java/Maven/Gradle/Redis/Nginx/WP-CLI/Jenkins WAR (`1.1.8` - `1.1.32`).
+- `system_tools/` strict mode & `modern_cli`/installer mocked real-path tests (`1.1.33`).
