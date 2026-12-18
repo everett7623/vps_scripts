@@ -249,6 +249,13 @@
 - [x] LDNMP Docker Compose ELF magic guard; Beszel hub URL pin in upgrade-hardening
 - [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, and TASKS at `1.1.23`
 
+## 1.1.34 release
+
+- [x] Fix `config/vps_scripts.conf` `TEMP_DIR` clobber and `cleanup()` exit-code-1 trap across all 8 `network_test` / `performance_test` scripts
+- [x] Overhaul `scripts/network_test/streaming_unlock_test.sh`: structured counters, updated 2026 streaming probes, POSIX `sed` extraction, EOF-safe loops, single clean report output
+- [x] Add `streaming_unlock_test.sh --basic` behavioral mock tests and `TEMP_DIR`/cleanup guards
+- [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, and TASKS at `1.1.34`
+
 ## 1.1.33 release
 
 - [x] Enable `set -euo pipefail` across all remaining 7 `system_tools` scripts and enforce via `tests/validate_system_tools.sh`

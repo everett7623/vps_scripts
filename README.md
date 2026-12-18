@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/everett7623/vps_scripts/main/vps.sh
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/version-1.1.33-blue.svg)](https://github.com/everett7623/vps_scripts)
+[![Version](https://img.shields.io/badge/version-1.1.34-blue.svg)](https://github.com/everett7623/vps_scripts)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-green.svg)](LICENSE)
 [![OS](https://img.shields.io/badge/OS-Ubuntu%20%7C%20Debian%20%7C%20RHEL%20%7C%20Alpine-orange.svg)](https://github.com/everett7623/vps_scripts)
 [![Architecture](https://img.shields.io/badge/arch-x86__64%20%7C%20arm64-lightgrey.svg)](https://github.com/everett7623/vps_scripts)
@@ -353,6 +353,7 @@ REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_release_metadata.sh
 ## 更新日志
 
 ### 最近这一轮重点变化
+- 发布 `1.1.34`：修复 `config/vps_scripts.conf` 覆盖 8 个网络/性能测试脚本 `TEMP_DIR` 导致的路径报错与退出码 1；全面修复 `streaming_unlock_test.sh` 的流媒体检测逻辑、汇总统计错漏、Alpine 兼容与菜单 EOF 处理，并新增行为级回归测试
 - 发布 `1.1.33`：全部 9 个 `system_tools` 脚本启用 `set -euo pipefail`（49 个第一方脚本严格模式 100% 覆盖）；`modern_cli` 与 `jenkins`/`nginx`/`postgresql` apt keyring 纳入 mocked 真实路径测试；新增 `.gitignore` 并刷新 `code_review.md` 与 `DEVELOPMENT_GUIDE.md`
 - 发布 `1.1.32`：修复 Jenkins 2026 密钥与 TUNA apt 404、Oracle JDK 21 归档地址、Redis 版本探测与宝塔测试源过期证书；升级 Node/Go/Python/aaPanel 默认基线并刷新兼容矩阵；下线域名 `abc.sd` 移入旧版子菜单
 - 发布 `1.1.31`：neon-shell 亮色统一与共享菜单原语；服务安装/社区/其他工具改为分组子菜单；健康巡检与安全基线中文帮助

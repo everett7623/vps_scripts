@@ -4,6 +4,19 @@ All notable changes to this repository are documented here.
 
 ## Unreleased
 
+## 1.1.34 - 2026-12-19
+
+### Fixed
+- Prevented `config/vps_scripts.conf` (`TEMP_DIR`) from overwriting `mktemp -d` temporary directories in all 8 `network_test` and `performance_test` scripts (`bandwidth_test`, `ip_quality_test`, `network_quality_test`, `streaming_unlock_test`, `cpu_benchmark`, `disk_io_benchmark`, `memory_benchmark`, `network_throughput_test`), eliminating `/tmp/vps_scripts_cache/...: No such file or directory` errors and `/tmp` directory leaks.
+- Fixed `cleanup()` `EXIT` traps across those 8 scripts so a missing temp directory no longer causes the script to exit with code `1` after finishing successfully.
+- Overhauled `scripts/network_test/streaming_unlock_test.sh`:
+  - Replaced broken report regex scraping, `((...++))` under `set -e`, and zero-division risk with explicit structured counters (`record_service_result`), fixing missing `YouTube Premium:` counts and misclassified partial/unlocked results.
+  - Updated live detection logic for Netflix (HTTP 200/404/403 + `X-Originating-URL`/region), YouTube Premium (check unavailable banner vs GL region), Disney+ (`physical-location` header), HBO Max, Spotify, BBC iPlayer, Bilibili (numeric `country_code`), and Steam (`store.steampowered.com` header).
+  - Replaced GNU-only `grep -oP` with POSIX `sed` extraction for Alpine/BusyBox compatibility, guarded all `curl`/`grep` calls under `set -euo pipefail`, replaced recursive menus with EOF-safe `while true` loops, and avoided creating duplicate report files.
+
+### Added
+- Behavioral mocked tests for `streaming_unlock_test.sh --basic` (full-unlock and mixed results) plus `TEMP_DIR`/cleanup-trap regression guards in `tests/validate_network_test_resilience.sh` and `tests/validate_performance_test_resilience.sh`.
+
 ## 1.1.33 - 2026-12-18
 
 ### Added

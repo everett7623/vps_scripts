@@ -30,6 +30,14 @@ for relative_path in "${FILES[@]}"; do
     if grep -Eq '\[ ! -d .* \] && mkdir' "${target}"; then
         fail "${relative_path} still uses set -e unsafe [ ! -d ] && mkdir"
     fi
+    cfg_line=$(grep -n 'source "$CONFIG_FILE"' "${target}" | head -n 1 | cut -d: -f1)
+    tmp_line=$(grep -n 'TEMP_DIR=$(mktemp -d' "${target}" | head -n 1 | cut -d: -f1)
+    if [ -z "${cfg_line}" ] || [ -z "${tmp_line}" ] || [ "${tmp_line}" -le "${cfg_line}" ]; then
+        fail "${relative_path} creates TEMP_DIR before sourcing CONFIG_FILE"
+    fi
+    if grep -Eq '\[ -d "\$\{TEMP_DIR:-\}" \] && rm -rf' "${target}"; then
+        fail "${relative_path} cleanup() still uses set -e unsafe [ -d ] && rm"
+    fi
     grep -Eq 'init_script_dirs' "${target}" || fail "${relative_path} missing init_script_dirs"
     grep -Fq -- '--skip-install' "${target}" || fail "${relative_path} missing --skip-install"
     grep -Fq 'SKIP_INSTALL' "${target}" || fail "${relative_path} missing SKIP_INSTALL"
