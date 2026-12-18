@@ -24,7 +24,6 @@ SCRIPT_PATH=$(readlink -f "$0")
 SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
 PROJECT_ROOT=$(dirname "$(dirname "$SCRIPT_DIR")")
 
-TEMP_DIR=$(mktemp -d "/tmp/bandwidth_test.XXXXXX") || { echo "Failed to create temp dir"; exit 1; }
 CURRENT_TIME=$(date +%Y%m%d_%H%M%S)
 
 # 默认参数
@@ -72,8 +71,16 @@ else
     }
 fi
 
+cleanup() {
+    if [ -n "${TEMP_DIR:-}" ] && [ -d "${TEMP_DIR}" ]; then
+        rm -rf -- "$TEMP_DIR"
+    fi
+    return 0
+}
+
+TEMP_DIR=$(mktemp -d "/tmp/bandwidth_test.XXXXXX") || { echo "Failed to create temp dir"; exit 1; }
 init_script_dirs "bandwidth" "${CURRENT_TIME}"
-trap 'rm -rf -- "$TEMP_DIR"' EXIT
+trap cleanup EXIT
 
 # ------------------------------------------------------------------------------
 # 2. 节点配置与初始化

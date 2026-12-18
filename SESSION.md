@@ -2,11 +2,11 @@
 
 ## Date
 
-2026-10-10, continued 2026-10-17, 2026-12-10, 2026-12-18
+2026-10-10, continued 2026-10-17, 2026-12-10, 2026-12-18, 2026-12-19
 
 ## Scope
 
-Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refresh) released up to 1.1.33.
+Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refresh) released up to 1.1.34.
 
 ## Releases
 
@@ -44,6 +44,7 @@ Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refres
 | 1.1.31 | #57 | neon-shell polish; hub/submenu menus; shared helpers |
 | 1.1.32 | #59 | Jenkins 2026 key & TUNA apt drop; Oracle JDK 21 archive; Redis hashes lookup; BT beta fallback; runtime & OS matrix refresh; demote offline abc.sd |
 | 1.1.33 | #61 | `system_tools` 100% strict mode; `modern_cli` & `jenkins`/`nginx`/`postgresql` apt mocks; `.gitignore`; `code_review.md` & `DEVELOPMENT_GUIDE.md` refresh |
+| 1.1.34 | — | Fix `TEMP_DIR` config clobber & `EXIT` trap 1 across 8 net/perf scripts; overhaul `streaming_unlock_test.sh` + behavioral mock tests |
 
 ## Decisions
 

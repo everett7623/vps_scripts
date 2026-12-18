@@ -24,7 +24,6 @@ NC='\033[0m' # No Color
 
 # 配置变量
 CURRENT_TIME=$(date +%Y%m%d_%H%M%S)
-TEMP_DIR=$(mktemp -d "/tmp/disk_io_benchmark.XXXXXX") || { echo "Failed to create temp dir"; exit 1; }
 TEST_DIR=$(mktemp -d "${TEST_PATH:-/tmp}/disk_test.XXXXXX") || { echo "Failed to create test dir"; exit 1; }
 SCRIPT_PATH=$(readlink -f "$0" 2>/dev/null || echo "$0")
 SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
@@ -79,12 +78,18 @@ create_directories() {
 
 # 清理
 cleanup() {
-    [ -d "${TEMP_DIR:-}" ] && rm -rf -- "$TEMP_DIR"
-    [ -d "${TEST_DIR:-}" ] && rm -rf -- "$TEST_DIR"
+    if [ -n "${TEMP_DIR:-}" ] && [ -d "${TEMP_DIR}" ]; then
+        rm -rf -- "$TEMP_DIR"
+    fi
+    if [ -n "${TEST_DIR:-}" ] && [ -d "${TEST_DIR}" ]; then
+        rm -rf -- "$TEST_DIR"
+    fi
     # 清理测试文件
     rm -f -- /tmp/test_file_* 2>/dev/null || true
+    return 0
 }
 
+TEMP_DIR=$(mktemp -d "/tmp/disk_io_benchmark.XXXXXX") || { echo "Failed to create temp dir"; exit 1; }
 trap cleanup EXIT
 
 # 日志记录

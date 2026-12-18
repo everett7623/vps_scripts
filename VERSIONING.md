@@ -2,9 +2,9 @@
 
 ## Current State
 
-The repository currently exposes version metadata through `version.json`, with the active project version listed as `1.1.33`.
+The repository currently exposes version metadata through `version.json`, with the active project version listed as `1.1.34`.
 
-The public tag history starts at `v1.0.0`. Version `1.1.33` is a backward-compatible patch release that enables `set -euo pipefail` across all `system_tools` scripts, extends mocked real-path coverage to `modern_cli` and `jenkins`/`nginx`/`postgresql` apt keyring flows, adds `.gitignore`, and refreshes `code_review.md` and `DEVELOPMENT_GUIDE.md`. Release tags and GitHub Releases are published as explicit release operations.
+The public tag history starts at `v1.0.0`. Version `1.1.34` is a backward-compatible patch release that fixes `TEMP_DIR` config clobbering and non-zero `EXIT` traps across all `network_test`/`performance_test` scripts and overhauls `streaming_unlock_test.sh` detection, summary counting, and Alpine portability. Release tags and GitHub Releases are published as explicit release operations.
 
 ## Recommended Policy
 
