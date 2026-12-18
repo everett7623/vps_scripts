@@ -63,6 +63,15 @@ grep -Fq 'Speedtest CLI 下载内容不是 ELF 二进制' "${BANDWIDTH}" \
 if grep -Eq 'mv "\$TEMP_DIR/speedtest" /usr/local/bin/' "${BANDWIDTH}"; then
     fail "bandwidth_test.sh still installs Speedtest CLI without an ELF magic check"
 fi
+grep -Fq 'print_title "检测 VPS 网络环境"' "${BANDWIDTH}" \
+    || fail "bandwidth_test.sh should use print_title for network env detection to avoid stacked banners"
+grep -Fq -- '--accept-license --accept-gdpr' "${BANDWIDTH}" \
+    || fail "bandwidth_test.sh missing non-interactive speedtest EULA flags"
+grep -Fq 'https://api.ip.sb/geoip' "${BANDWIDTH}" \
+    || fail "bandwidth_test.sh missing GeoIP fallback source"
+if grep -Fq 'grep -oP' "${BANDWIDTH}"; then
+    fail "bandwidth_test.sh still uses non-POSIX grep -oP"
+fi
 grep -Fq -- '--skip-install' "${BACKHAUL}" || fail "backhaul_route_test.sh missing --skip-install"
 grep -Fq -- '--skip-install' "${NETWORK_DIR}/network_quality_test.sh" \
     || fail "network_quality_test.sh missing --skip-install"
@@ -193,6 +202,113 @@ grep -Fq '完全解锁: 1' "${STREAM_OUT}" || fail "streaming mixed summary miss
 grep -Fq '部分解锁: 1' "${STREAM_OUT}" || fail "streaming mixed summary missing partial=1"
 grep -Fq '不支持: 2' "${STREAM_OUT}" || fail "streaming mixed summary missing blocked=2"
 grep -Fq '解锁率: 25%' "${STREAM_OUT}" || fail "streaming mixed summary missing 25% rate"
+
+# Behavioral mock: bandwidth_test.sh (--quick + GeoIP fallback + EULA flags + zero-Mbps resilience)
+BW_BIN="${TEST_ROOT}/bw_bin"
+BW_LOGS="${TEST_ROOT}/bw_logs"
+BW_OUT="${TEST_ROOT}/bw_out.txt"
+BW_COUNT="${TEST_ROOT}/bw_speedtest_calls.log"
+mkdir -p "${BW_BIN}" "${BW_LOGS}"
+
+cat > "${BW_BIN}/ping" <<'STUB'
+#!/bin/bash
+exit 1
+STUB
+
+cat > "${BW_BIN}/curl" <<'STUB'
+#!/bin/bash
+fmt=""; url=""
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        -o|-w|--connect-timeout|--max-time|-H|-A|-r)
+            [ "$1" = "-w" ] && fmt="$2"
+            shift 2
+            ;;
+        -*) shift ;;
+        *) url="$1"; shift ;;
+    esac
+done
+case "${url}" in
+    *ipapi.co/json/*)
+        # Simulate datacenter rate limit so fallback must engage
+        printf '%s\n' '{"error":true,"reason":"RateLimited"}'
+        exit 0
+        ;;
+    *api.ip.sb/geoip*)
+        printf '%s\n' '{"country":"United States","country_code":"US","organization":"Mock Cloud ISP"}'
+        exit 0
+        ;;
+    https://speed.cloudflare.com/*|https://proof.ovh.net/*|https://*.vultr.com/*)
+        if [ "${MOCK_CDN_FAIL:-0}" = "1" ]; then
+            printf '000 0 0'
+            exit 28
+        fi
+        res="${fmt//\%\{http_code\}/200}"
+        res="${res//\%\{size_download\}/10000000}"
+        res="${res//\%\{speed_download\}/12500000}"
+        printf '%s' "${res}"
+        exit 0
+        ;;
+    *)
+        # Fail loudly if a broken URL like "https" was passed due to bad IFS splitting
+        exit 6
+        ;;
+esac
+STUB
+
+cat > "${BW_BIN}/speedtest" <<'STUB'
+#!/bin/bash
+for arg in "$@"; do
+    if [ "$arg" = "--version" ]; then
+        echo "Speedtest by Ookla 1.2.0"
+        exit 0
+    fi
+done
+has_license=0
+has_gdpr=0
+for arg in "$@"; do
+    [ "$arg" = "--accept-license" ] && has_license=1
+    [ "$arg" = "--accept-gdpr" ] && has_gdpr=1
+done
+if [ "${has_license}" -ne 1 ] || [ "${has_gdpr}" -ne 1 ]; then
+    echo "missing EULA flags" >&2
+    exit 99
+fi
+printf '%s\n' "$*" >> "${BW_COUNT_FILE}"
+if [ "${MOCK_ST_FAIL:-0}" = "1" ]; then
+    exit 1
+fi
+printf '%s\n' '{"type":"result","ping":{"jitter":0.4,"latency":12.34},"download":{"bandwidth":62500000},"upload":{"bandwidth":31250000},"server":{"id":1234,"location":"San Jose"}}'
+exit 0
+STUB
+chmod +x "${BW_BIN}/ping" "${BW_BIN}/curl" "${BW_BIN}/speedtest"
+
+# Case A: GeoIP fallback + 5-node quick limit + Ookla JSON + CDN parsing
+: > "${BW_COUNT}"
+PATH="${BW_BIN}:${PATH}" VPS_LOG_DIR="${BW_LOGS}" BW_COUNT_FILE="${BW_COUNT}" \
+    bash "${BANDWIDTH}" --quick --skip-install </dev/null >"${BW_OUT}" 2>&1 \
+    || fail "bandwidth_test.sh --quick --skip-install exited non-zero"
+grep -Fq 'United States (US)' "${BW_OUT}" || fail "bandwidth_test.sh GeoIP fallback country missing"
+grep -Fq 'Mock Cloud ISP' "${BW_OUT}" || fail "bandwidth_test.sh GeoIP fallback ISP missing"
+grep -Fq '500.00 Mbps' "${BW_OUT}" || fail "bandwidth_test.sh Ookla download Mbps missing"
+grep -Fq '250.00 Mbps' "${BW_OUT}" || fail "bandwidth_test.sh Ookla upload Mbps missing"
+grep -Fq 'Cloudflare Global' "${BW_OUT}" || fail "bandwidth_test.sh CDN test output missing"
+grep -Fq '100.00 Mbps' "${BW_OUT}" || fail "bandwidth_test.sh CDN speed parsing missing"
+bw_calls=$(wc -l < "${BW_COUNT}" | tr -d ' ')
+[ "${bw_calls}" -eq 5 ] || fail "bandwidth_test.sh --quick ran ${bw_calls} speedtest calls (expected 5)"
+
+# Case B: All speedtests & CDNs fail -> generate_summary must still exit 0
+: > "${BW_COUNT}"
+PATH="${BW_BIN}:${PATH}" VPS_LOG_DIR="${BW_LOGS}" BW_COUNT_FILE="${BW_COUNT}" \
+MOCK_ST_FAIL=1 MOCK_CDN_FAIL=1 \
+    bash "${BANDWIDTH}" --quick --skip-install </dev/null >"${BW_OUT}" 2>&1 \
+    || fail "bandwidth_test.sh --quick failed when all endpoints timed out"
+grep -Fq '暂无有效测速数据' "${BW_OUT}" || fail "bandwidth_test.sh summary missing empty-data notice"
+
+# Case C: Interactive menu exits cleanly on EOF
+PATH="${BW_BIN}:${PATH}" VPS_LOG_DIR="${BW_LOGS}" BW_COUNT_FILE="${BW_COUNT}" \
+    bash "${BANDWIDTH}" --skip-install </dev/null >"${BW_OUT}" 2>&1 \
+    || fail "bandwidth_test.sh interactive menu did not exit cleanly on EOF"
 
 # Preferred path is under a regular file so mkdir must fail → fallback
 touch "${TEST_ROOT}/blocker"

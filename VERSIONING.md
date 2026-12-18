@@ -2,9 +2,9 @@
 
 ## Current State
 
-The repository currently exposes version metadata through `version.json`, with the active project version listed as `1.1.34`.
+The repository currently exposes version metadata through `version.json`, with the active project version listed as `1.1.35`.
 
-The public tag history starts at `v1.0.0`. Version `1.1.34` is a backward-compatible patch release that fixes `TEMP_DIR` config clobbering and non-zero `EXIT` traps across all `network_test`/`performance_test` scripts and overhauls `streaming_unlock_test.sh` detection, summary counting, and Alpine portability. Release tags and GitHub Releases are published as explicit release operations.
+The public tag history starts at `v1.0.0`. Version `1.1.35` is a backward-compatible patch release that overhauls `scripts/network_test/bandwidth_test.sh` (non-interactive Speedtest EULA flags, multi-source HTTPS GeoIP fallback, deterministic 5-node quick mode, fixed CDN URL parsing and live endpoints, POSIX `sed`/`awk` extraction, zero-Mbps summary guard, and single-header `neon-shell` menu) with behavioral regression tests. Release tags and GitHub Releases are published as explicit release operations.
 
 ## Recommended Policy
 

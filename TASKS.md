@@ -249,6 +249,12 @@
 - [x] LDNMP Docker Compose ELF magic guard; Beszel hub URL pin in upgrade-hardening
 - [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, and TASKS at `1.1.23`
 
+## 1.1.35 release
+
+- [x] Overhaul `scripts/network_test/bandwidth_test.sh`: non-interactive Speedtest EULA flags & Python CLI guard, multi-source HTTPS GeoIP fallback, deterministic 5-node quick test, CDN `|` delimiter & live endpoints, POSIX `sed`/`awk` extraction, zero-Mbps summary guard, single-header EOF-safe `neon-shell` menu
+- [x] Add behavioral mocked tests for `bandwidth_test.sh` in `tests/validate_network_test_resilience.sh`
+- [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, and TASKS at `1.1.35`
+
 ## 1.1.34 release
 
 - [x] Fix `config/vps_scripts.conf` `TEMP_DIR` clobber and `cleanup()` exit-code-1 trap across all 8 `network_test` / `performance_test` scripts
