@@ -46,7 +46,7 @@ Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refres
 | 1.1.33 | #61 | `system_tools` 100% strict mode; `modern_cli` & `jenkins`/`nginx`/`postgresql` apt mocks; `.gitignore`; `code_review.md` & `DEVELOPMENT_GUIDE.md` refresh |
 | 1.1.34 | #63 | Fix `TEMP_DIR` config clobber & `EXIT` trap 1 across 8 net/perf scripts; overhaul `streaming_unlock_test.sh` + behavioral mock tests |
 | 1.1.35 | #65 | Overhaul `bandwidth_test.sh` (EULA hang, GeoIP fallback, 5-node quick cap, CDN URL fix, POSIX parsing, single-header UI) + behavioral mock tests |
-| 1.1.36 | pending | Eliminate all 9 `set -e` `((var++))` traps; overhaul `ip_quality`/`network_quality`/`backhaul_route`; repo-wide Alpine portability (zero `grep -P` / `date +%s.%N`) + behavioral mocks & static guards |
+| 1.1.36 | #66 | Eliminate all 9 `set -e` `((var++))` traps; overhaul `ip_quality`/`network_quality`/`backhaul_route`; repo-wide Alpine portability (zero `grep -P` / `date +%s.%N`) + behavioral mocks & static guards |
 
 ## Decisions
 
