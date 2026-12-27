@@ -993,7 +993,7 @@ list_wordpress_sites() {
     for dir in /var/www/* /home/*/public_html /usr/share/nginx/html/*; do
         if [[ -f "$dir/wp-config.php" ]]; then
             found=true
-            ((count++))
+            count=$((count + 1))
             
             # 获取域名
             local domain=$(basename "$dir")

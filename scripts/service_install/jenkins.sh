@@ -1071,7 +1071,7 @@ get_initial_password() {
     
     while [[ ! -f "$password_file" ]] && [[ $attempts -lt 30 ]]; do
         sleep 2
-        ((attempts++))
+        attempts=$((attempts + 1))
     done
     
     if [[ -f "$password_file" ]]; then
@@ -1142,7 +1142,7 @@ verify_installation() {
             break
         fi
         sleep 2
-        ((attempts++))
+        attempts=$((attempts + 1))
     done
     
     if [[ $attempts -eq $max_attempts ]]; then

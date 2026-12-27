@@ -147,7 +147,7 @@ check_system() {
     SUPPORTED_OS=false
     case "$OS" in
         "Ubuntu")
-            if [[ "$VER" == "18.04" || "$VER" == "20.04" || "$VER" == "22.04" ]]; then
+            if [[ "$VER" == "20.04" || "$VER" == "22.04" || "$VER" == "24.04" ]]; then
                 SUPPORTED_OS=true
                 PKG_MANAGER="apt"
             fi
@@ -170,7 +170,7 @@ check_system() {
         log_success "✓ 操作系统: $OS $VER (支持)"
     else
         log_error "✗ 不支持的操作系统: $OS $VER"
-        log_info "  支持: Ubuntu 18.04/20.04/22.04, CentOS 7/8, AlmaLinux 8/9"
+        log_info "  支持: Ubuntu 20.04/22.04/24.04, AlmaLinux/Rocky 8/9"
         return 1
     fi
     

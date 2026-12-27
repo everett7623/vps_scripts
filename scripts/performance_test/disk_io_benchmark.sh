@@ -92,6 +92,20 @@ cleanup() {
 TEMP_DIR=$(mktemp -d "/tmp/disk_io_benchmark.XXXXXX") || { echo "Failed to create temp dir"; exit 1; }
 trap cleanup EXIT
 
+now_sec() {
+    if [ -r /proc/uptime ]; then
+        awk '{ print $1; exit }' /proc/uptime
+    else
+        date +%s
+    fi
+}
+
+clear_screen() {
+    if [ -t 1 ] && command -v clear >/dev/null 2>&1; then
+        clear || true
+    fi
+}
+
 # 日志记录
 log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
@@ -381,21 +395,22 @@ ioping_test() {
         echo -e "  最大: $max_latency"
         
         # 评估延迟
-        local avg_us=$(echo "$avg_latency" | grep -oE '[0-9.]+' | head -1)
-        local unit=$(echo "$avg_latency" | grep -oE '[a-z]+$')
-        
+        local avg_us unit
+        avg_us=$(printf '%s' "$avg_latency" | grep -oE '[0-9.]+' | head -n 1 || echo 0)
+        unit=$(printf '%s' "$avg_latency" | grep -oE '[a-z]+$' || true)
+
         # 转换为微秒
         case $unit in
-            ms) avg_us=$(echo "$avg_us * 1000" | bc) ;;
-            s) avg_us=$(echo "$avg_us * 1000000" | bc) ;;
+            ms) avg_us=$(awk -v v="$avg_us" 'BEGIN { printf "%.2f", v * 1000 }') ;;
+            s) avg_us=$(awk -v v="$avg_us" 'BEGIN { printf "%.2f", v * 1000000 }') ;;
         esac
-        
+
         # 评估
-        if (( $(echo "$avg_us < 100" | bc -l) )); then
+        if awk -v v="$avg_us" 'BEGIN { exit !((v + 0) < 100) }'; then
             echo -e "  ${GREEN}延迟评级: 优秀 (NVMe级别)${NC}"
-        elif (( $(echo "$avg_us < 1000" | bc -l) )); then
+        elif awk -v v="$avg_us" 'BEGIN { exit !((v + 0) < 1000) }'; then
             echo -e "  ${GREEN}延迟评级: 良好 (SSD级别)${NC}"
-        elif (( $(echo "$avg_us < 10000" | bc -l) )); then
+        elif awk -v v="$avg_us" 'BEGIN { exit !((v + 0) < 10000) }'; then
             echo -e "  ${YELLOW}延迟评级: 一般 (HDD级别)${NC}"
         else
             echo -e "  ${RED}延迟评级: 较差${NC}"
@@ -422,31 +437,32 @@ fs_benchmark() {
     
     # 小文件创建测试
     print_msg "$CYAN" "小文件创建测试 (1000个1KB文件)..."
-    
-    local start_time=$(date +%s.%N)
-    
+
+    local start_time end_time create_time create_rate delete_time delete_rate
+    start_time=$(now_sec)
+
     for i in {1..1000}; do
         echo "test" > "$TEST_DIR/small_file_$i"
     done
     sync
-    
-    local end_time=$(date +%s.%N)
-    local create_time=$(echo "$end_time - $start_time" | bc)
-    local create_rate=$(echo "scale=2; 1000 / $create_time" | bc)
-    
+
+    end_time=$(now_sec)
+    create_time=$(awk -v e="$end_time" -v s="$start_time" 'BEGIN { d = e - s; if (d <= 0.01) d = 0.01; printf "%.2f", d }')
+    create_rate=$(awk -v t="$create_time" 'BEGIN { printf "%.2f", 1000 / t }')
+
     echo -e "${GREEN}文件创建速率: ${create_rate} 文件/秒${NC}"
-    
+
     # 小文件删除测试
     print_msg "$CYAN" "小文件删除测试..."
-    
-    start_time=$(date +%s.%N)
-    
+
+    start_time=$(now_sec)
+
     rm -f -- "$TEST_DIR"/small_file_*
     sync
-    
-    end_time=$(date +%s.%N)
-    local delete_time=$(echo "$end_time - $start_time" | bc)
-    local delete_rate=$(echo "scale=2; 1000 / $delete_time" | bc)
+
+    end_time=$(now_sec)
+    delete_time=$(awk -v e="$end_time" -v s="$start_time" 'BEGIN { d = e - s; if (d <= 0.01) d = 0.01; printf "%.2f", d }')
+    delete_rate=$(awk -v t="$delete_time" 'BEGIN { printf "%.2f", 1000 / t }')
     
     echo -e "${GREEN}文件删除速率: ${delete_rate} 文件/秒${NC}"
     
@@ -517,31 +533,31 @@ calculate_score() {
     
     if [ -n "$rand_read_iops" ]; then
         if [[ "$rand_read_iops" =~ K$ ]]; then
-            read_iops_num=$(echo "${rand_read_iops%K} * 1000" | bc)
+            read_iops_num=$(awk -v v="${rand_read_iops%K}" 'BEGIN { printf "%.0f", v * 1000 }')
         else
-            read_iops_num=${rand_read_iops%[KMG]}
+            read_iops_num="${rand_read_iops%[KMG]}"
         fi
     fi
-    
+
     if [ -n "$rand_write_iops" ]; then
         if [[ "$rand_write_iops" =~ K$ ]]; then
-            write_iops_num=$(echo "${rand_write_iops%K} * 1000" | bc)
+            write_iops_num=$(awk -v v="${rand_write_iops%K}" 'BEGIN { printf "%.0f", v * 1000 }')
         else
-            write_iops_num=${rand_write_iops%[KMG]}
+            write_iops_num="${rand_write_iops%[KMG]}"
         fi
     fi
-    
+
     # 评分标准
     local performance_level=""
     local score_color=""
-    
-    if (( $(echo "$read_iops_num > 50000" | bc -l) )); then
+
+    if awk -v v="${read_iops_num:-0}" 'BEGIN { exit !((v + 0) > 50000) }'; then
         performance_level="NVMe高性能"
         score_color=$GREEN
-    elif (( $(echo "$read_iops_num > 10000" | bc -l) )); then
+    elif awk -v v="${read_iops_num:-0}" 'BEGIN { exit !((v + 0) > 10000) }'; then
         performance_level="SSD标准性能"
         score_color=$GREEN
-    elif (( $(echo "$read_iops_num > 1000" | bc -l) )); then
+    elif awk -v v="${read_iops_num:-0}" 'BEGIN { exit !((v + 0) > 1000) }'; then
         performance_level="入门级SSD"
         score_color=$YELLOW
     else
@@ -633,120 +649,131 @@ full_test() {
 
 # 交互式菜单
 interactive_menu() {
-    clear
-    echo -e "${PURPLE}╔════════════════════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${PURPLE}║                        VPS 磁盘IO性能测试工具 v1.0                        ║${NC}"
-    echo -e "${PURPLE}╚════════════════════════════════════════════════════════════════════════════╝${NC}"
-    echo ""
-    
-    # 显示当前磁盘信息
-    local disk_info=$(df -h / | tail -1)
-    local disk_avail=$(echo "$disk_info" | awk '{print $4}')
-    echo -e "${CYAN}根目录可用空间: $disk_avail${NC}"
-    echo ""
-    
-    echo -e "${CYAN}请选择测试模式:${NC}"
-    echo -e "${GREEN}1)${NC} 快速测试 (DD + 延迟)"
-    echo -e "${GREEN}2)${NC} 标准测试 (推荐)"
-    echo -e "${GREEN}3)${NC} 完整测试 (包含压力测试)"
-    echo -e "${GREEN}4)${NC} 自定义测试"
-    echo -e "${GREEN}5)${NC} 更改测试参数"
-    echo -e "${GREEN}0)${NC} 退出"
-    echo ""
-    
-    read -p "请输入选项 [0-5]: " choice
-    
-    case $choice in
-        1)
-            QUICK_MODE=true
-            quick_test
-            calculate_score
-            generate_report
-            ;;
-        2)
-            get_disk_info
-            dd_test
-            fio_test
-            ioping_test
-            calculate_score
-            generate_report
-            ;;
-        3)
-            FULL_MODE=true
-            full_test
-            calculate_score
-            generate_report
-            ;;
-        4)
-            custom_test_menu
-            ;;
-        5)
-            change_parameters
-            ;;
-        0)
-            print_msg "$YELLOW" "退出程序"
-            exit 0
-            ;;
-        *)
-            print_msg "$RED" "无效选项"
-            sleep 2
-            interactive_menu
-            ;;
-    esac
+    while true; do
+        clear_screen
+        echo -e "${PURPLE}╔════════════════════════════════════════════════════════════════════════════╗${NC}"
+        echo -e "${PURPLE}║                        VPS 磁盘IO性能测试工具 v1.0                        ║${NC}"
+        echo -e "${PURPLE}╚════════════════════════════════════════════════════════════════════════════╝${NC}"
+        echo ""
+
+        local disk_info disk_avail
+        disk_info=$(df -h / 2>/dev/null | tail -n 1 || true)
+        disk_avail=$(printf '%s' "$disk_info" | awk '{print $4}')
+        echo -e "${CYAN}根目录可用空间: ${disk_avail:-未知}${NC}"
+        echo ""
+
+        echo -e "${CYAN}请选择测试模式:${NC}"
+        echo -e "${GREEN}1)${NC} 快速测试 (DD + 延迟)"
+        echo -e "${GREEN}2)${NC} 标准测试 (推荐)"
+        echo -e "${GREEN}3)${NC} 完整测试 (包含压力测试)"
+        echo -e "${GREEN}4)${NC} 自定义测试"
+        echo -e "${GREEN}5)${NC} 更改测试参数"
+        echo -e "${GREEN}0)${NC} 退出"
+        echo ""
+
+        local choice=""
+        if ! read -r -p "请输入选项 [0-5]: " choice; then
+            return 0
+        fi
+
+        case $choice in
+            1)
+                QUICK_MODE=true
+                quick_test
+                calculate_score
+                generate_report
+                return 0
+                ;;
+            2)
+                get_disk_info
+                dd_test
+                fio_test
+                ioping_test
+                calculate_score
+                generate_report
+                return 0
+                ;;
+            3)
+                FULL_MODE=true
+                full_test
+                calculate_score
+                generate_report
+                return 0
+                ;;
+            4)
+                custom_test_menu
+                ;;
+            5)
+                change_parameters
+                ;;
+            0)
+                print_msg "$YELLOW" "退出程序"
+                return 0
+                ;;
+            *)
+                print_msg "$RED" "无效选项"
+                sleep 1
+                ;;
+        esac
+    done
 }
 
 # 自定义测试菜单
 custom_test_menu() {
-    clear
-    echo -e "${CYAN}选择要进行的测试:${NC}"
-    echo -e "${GREEN}1)${NC} DD顺序读写测试"
-    echo -e "${GREEN}2)${NC} FIO综合性能测试"
-    echo -e "${GREEN}3)${NC} IO延迟测试"
-    echo -e "${GREEN}4)${NC} 文件系统性能测试"
-    echo -e "${GREEN}5)${NC} 磁盘压力测试"
-    echo -e "${GREEN}0)${NC} 返回主菜单"
-    echo ""
-    
-    read -p "请输入选项 [0-5]: " test_choice
-    
-    case $test_choice in
-        1) dd_test ;;
-        2) fio_test ;;
-        3) ioping_test ;;
-        4) fs_benchmark ;;
-        5) stress_test ;;
-        0) interactive_menu ;;
-        *)
-            print_msg "$RED" "无效选项"
-            sleep 2
-            custom_test_menu
-            ;;
-    esac
+    while true; do
+        clear_screen
+        echo -e "${CYAN}选择要进行的测试:${NC}"
+        echo -e "${GREEN}1)${NC} DD顺序读写测试"
+        echo -e "${GREEN}2)${NC} FIO综合性能测试"
+        echo -e "${GREEN}3)${NC} IO延迟测试"
+        echo -e "${GREEN}4)${NC} 文件系统性能测试"
+        echo -e "${GREEN}5)${NC} 磁盘压力测试"
+        echo -e "${GREEN}0)${NC} 返回主菜单"
+        echo ""
+
+        local test_choice=""
+        if ! read -r -p "请输入选项 [0-5]: " test_choice; then
+            return 0
+        fi
+
+        case $test_choice in
+            1) dd_test; return 0 ;;
+            2) fio_test; return 0 ;;
+            3) ioping_test; return 0 ;;
+            4) fs_benchmark; return 0 ;;
+            5) stress_test; return 0 ;;
+            0) return 0 ;;
+            *)
+                print_msg "$RED" "无效选项"
+                sleep 1
+                ;;
+        esac
+    done
 }
 
 # 更改测试参数
 change_parameters() {
-    clear
+    clear_screen
     echo -e "${CYAN}当前测试参数:${NC}"
     echo -e "  测试文件大小: ${TEST_SIZE}GB"
     echo -e "  测试路径: ${TEST_DIR%/*}"
     echo ""
-    
-    read -p "输入新的测试文件大小(GB) [回车保持当前]: " new_size
-    if [ -n "$new_size" ] && [[ "$new_size" =~ ^[0-9]+$ ]]; then
+
+    local new_size="" new_path=""
+    read -r -p "输入新的测试文件大小(GB) [回车保持当前]: " new_size || return 0
+    if [ -n "$new_size" ] && [[ "$new_size" =~ ^[0-9]+$ ]] && [ "$new_size" -ge 1 ] && [ "$new_size" -le 64 ]; then
         TEST_SIZE=$new_size
         DD_COUNT=$((TEST_SIZE * 1024))
     fi
-    
-    read -p "输入新的测试路径 [回车保持当前]: " new_path
+
+    read -r -p "输入新的测试路径 [回车保持当前]: " new_path || return 0
     if [ -n "$new_path" ] && [ -d "$new_path" ]; then
         TEST_DIR="$new_path/disk_test_$$"
-        mkdir -p "$TEST_DIR"
+        mkdir -p -- "$TEST_DIR"
     fi
-    
+
     print_msg "$GREEN" "参数已更新"
-    sleep 2
-    interactive_menu
+    sleep 1
 }
 
 # 显示帮助

@@ -141,7 +141,7 @@ wait_panel_start() {
             return 0
         fi
         sleep 2
-        ((count++))
+        count=$((count + 1))
     done
     log "${YELLOW}面板启动超时${NC}"
     return 1

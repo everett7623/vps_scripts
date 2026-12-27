@@ -378,4 +378,36 @@ if grep -Eq 'mv "\$TEMP_DIR/speedtest" /usr/local/bin/' "${BANDWIDTH_SCRIPT}"; t
     exit 1
 fi
 
+# Strict-mode & Alpine/BusyBox portability guards across all first-party scripts:
+# 1. Unguarded ((var++)) / ((var--)) aborts set -e when var starts at 0.
+post_inc=$(grep -rnE --include='*.sh' '\(\([[:space:]]*[A-Za-z_][A-Za-z0-9_]*(\+\+|--)[[:space:]]*\)\)' \
+    "${REPO_ROOT}/scripts" "${REPO_ROOT}/lib" "${LAUNCHER}" \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' \
+    | grep -vE '\|\|[[:space:]]*(true|:)' || true)
+if [ -n "${post_inc}" ]; then
+    echo "First-party scripts use set -e unsafe post-increment ((var++)):" >&2
+    echo "${post_inc}" >&2
+    exit 1
+fi
+
+# 2. GNU-only grep -P / -oP / -Po breaks on Alpine/BusyBox grep.
+gnu_grep_p=$(grep -rnE --include='*.sh' 'grep[[:space:]]+-[A-Za-z]*P' \
+    "${REPO_ROOT}/scripts" "${REPO_ROOT}/lib" "${LAUNCHER}" \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)
+if [ -n "${gnu_grep_p}" ]; then
+    echo "First-party scripts use non-POSIX grep -P:" >&2
+    echo "${gnu_grep_p}" >&2
+    exit 1
+fi
+
+# 3. date +%s.%N prints literal .%N on BusyBox/Alpine.
+date_nano=$(grep -rnF --include='*.sh' 'date +%s.%N' \
+    "${REPO_ROOT}/scripts" "${REPO_ROOT}/lib" "${LAUNCHER}" \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)
+if [ -n "${date_nano}" ]; then
+    echo "First-party scripts use BusyBox-incompatible date +%s.%N:" >&2
+    echo "${date_nano}" >&2
+    exit 1
+fi
+
 echo "Upgrade hardening checks are valid."

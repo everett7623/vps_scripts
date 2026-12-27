@@ -4,6 +4,22 @@ All notable changes to this repository are documented here.
 
 ## Unreleased
 
+## 1.1.36 - 2026-12-27
+
+### Fixed
+- Eliminated all 9 `set -e`-fatal zero-based post-increment `((var++))` traps across first-party scripts (`jenkins.sh`, `aapanel.sh`, `wordpress.sh`, `ip_quality_test.sh`, `network_quality_test.sh`, `cpu_benchmark.sh`).
+- Overhauled the remaining 3 `network_test` scripts (`ip_quality_test.sh`, `network_quality_test.sh`, `backhaul_route_test.sh`) to v2.0.0:
+  - Replaced Cloudflare-blocked HTTP 403 AbuseIPDB scraping (`grep -c` crash) and fragile report-text scraping in `ip_quality_test.sh` with structured counters, multi-source HTTPS GeoIP, guarded `dig`/`whois` checks, Tor exit-list lookup, and single-report output.
+  - Fixed duplicate `8.8.8.8` targets, unbound `$country` crash on empty IPv4, broken `avg_latency` scoring (`grep "平均延迟"` mismatch), and `dig +stats` latency measurement (no `date +%s.%N`/`bc`) in `network_quality_test.sh`.
+  - Switched `backhaul_route_test.sh` traceroute execution from unquoted command string to Bash array, added safe `TEMP_DIR`/`cleanup`, multi-source HTTPS GeoIP, guarded DNS resolution, and removed unnecessary root requirement in `--fast` ping-only mode.
+  - Unified all 3 scripts onto EOF-safe `while true` menus using `neon-shell` helpers and TTY-guarded screen clears.
+- Hardened all 4 `performance_test` scripts (`cpu_benchmark.sh`, `disk_io_benchmark.sh`, `memory_benchmark.sh`, `network_throughput_test.sh`) plus `ldnmp.sh` and `nodejs.sh` for Alpine/BusyBox portability: removed all 35 `grep -P`/`-oP`/`-Po` calls and 12 `date +%s.%N` calls (replaced with POSIX `sed`/`awk` and `/proc/uptime`), removed hard `bc` dependencies, switched HTTP probe URLs to HTTPS, and replaced recursive menus with EOF-safe loops.
+- Updated OS compatibility advisories in `cyberpanel.sh` (added Ubuntu 24.04) and `kubernetes.sh` (Ubuntu 22.04/24.04, Debian 11+/12+, AlmaLinux/Rocky 8+), and refreshed `code_review.md`.
+
+### Added
+- Repo-wide static regression guards in `tests/validate_upgrade_hardening.sh` blocking unguarded `((var++))`/`((var--))`, non-POSIX `grep -P`, and BusyBox-incompatible `date +%s.%N` across all first-party scripts.
+- Behavioral mocked tests for `ip_quality_test.sh`, `network_quality_test.sh`, and `backhaul_route_test.sh` in `tests/validate_network_test_resilience.sh` (all 5 `network_test` scripts now covered) and interactive EOF smoke tests for all 4 `performance_test` scripts in `tests/validate_performance_test_resilience.sh`.
+
 ## 1.1.35 - 2026-12-19
 
 ### Fixed

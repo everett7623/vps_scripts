@@ -176,7 +176,11 @@ install_nvm() {
     log_info "安装 NVM (Node Version Manager)..."
     
     # 获取最新版本的nvm
-    NVM_VERSION=$(curl -s https://api.github.com/repos/nvm-sh/nvm/releases/latest | grep -Po '"tag_name": "\K.*?(?=")')
+    NVM_VERSION=$(curl -fsSL --max-time 15 https://api.github.com/repos/nvm-sh/nvm/releases/latest 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)
+    if [[ -z "${NVM_VERSION}" ]]; then
+        NVM_VERSION="v0.40.1"
+        log_warning "无法获取 NVM 最新版本，回退至 ${NVM_VERSION}"
+    fi
     
     # 下载并安装nvm
     run_remote_installer "https://raw.githubusercontent.com/nvm-sh/nvm/${NVM_VERSION}/install.sh"

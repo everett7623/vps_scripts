@@ -45,6 +45,23 @@ for relative_path in "${FILES[@]}"; do
     if grep -E 'apt-get install|yum install|apk add' "${target}" | grep -v '\|\| true' | grep -q .; then
         fail "${relative_path} has hard-fail package install lines"
     fi
+    # Alpine/BusyBox portability: no grep -P, no date +%s.%N
+    if grep -Eq 'grep[[:space:]]+-[A-Za-z]*P' "${target}"; then
+        fail "${relative_path} still uses non-POSIX grep -P"
+    fi
+    if grep -Fq 'date +%s.%N' "${target}"; then
+        fail "${relative_path} still uses BusyBox-incompatible date +%s.%N"
+    fi
+done
+
+# Behavioral EOF smoke: all 4 performance scripts exit 0 cleanly on interactive EOF
+PERF_TEST_ROOT=$(mktemp -d "/tmp/vps-perf-resilience.XXXXXX")
+cleanup_perf() { rm -rf -- "${PERF_TEST_ROOT}"; }
+trap cleanup_perf EXIT
+for relative_path in "${FILES[@]}"; do
+    VPS_LOG_DIR="${PERF_TEST_ROOT}/logs" \
+        bash "${REPO_ROOT}/${relative_path}" --skip-install </dev/null >"${PERF_TEST_ROOT}/out.txt" 2>&1 \
+        || fail "${relative_path} interactive menu did not exit cleanly on EOF"
 done
 
 DISK_IO="${REPO_ROOT}/scripts/performance_test/disk_io_benchmark.sh"

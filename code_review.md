@@ -2,9 +2,9 @@
 
 This file captures current review status, resolved historical findings, and the next engineering priorities.
 
-## Current State (2026-12-18, v1.1.33)
+## Current State (2026-12-27, v1.1.36)
 
-All 49 first-party scripts across `system_tools`, `network_test`, `performance_test`, `service_install`, `other_tools`, and `uninstall_scripts` now enforce `set -euo pipefail`, non-interactive `DEBIAN_FRONTEND` for apt callers, isolated `mktemp` downloads, `signed-by` apt keyrings, and verified checksums/ELF/PGP checks where upstream publishes digests.
+All 49 first-party scripts across `system_tools`, `network_test`, `performance_test`, `service_install`, `other_tools`, and `uninstall_scripts` enforce `set -euo pipefail`, non-interactive `DEBIAN_FRONTEND` for apt callers, isolated `mktemp` downloads, `signed-by` apt keyrings, verified checksums/ELF/PGP checks where upstream publishes digests, and repo-wide Alpine/BusyBox portability gates (zero unguarded `((var++))`, zero `grep -P`, zero `date +%s.%N`). All 5 `network_test` scripts and all 4 `performance_test` scripts now have behavioral regression tests.
 
 ## Open Engineering Priorities
 
@@ -18,9 +18,9 @@ All 49 first-party scripts across `system_tools`, `network_test`, `performance_t
 
 ### Low (open)
 
-- Three network diagnostic scripts (`backhaul_route_test.sh`, `network_quality_test.sh`, `streaming_unlock_test.sh`) query `http://ip-api.com/json/` over plain HTTP for read-only GeoIP lookup (free tier limitation; not an executable download).
+- `streaming_unlock_test.sh` still falls back to `http://ip-api.com/json/` for read-only GeoIP lookup when HTTPS GeoIP sources fail (free tier limitation; not an executable download).
 
-## Resolved Historical Findings (v1.1.2 - v1.1.33)
+## Resolved Historical Findings (v1.1.2 - v1.1.36)
 
 - `bbr.sh`: Migrated to project-owned `/etc/sysctl.d/99-vps-bbr.conf` drop-in with reversible rollback (`1.1.2` / `1.1.8`).
 - `swap.sh`: Idempotent `/etc/fstab` rewrite, `VPS_SWAP_FILE`-only `swapoff` (never `swapoff -a`), disk-space precheck, abort on `swapoff` failure (`1.1.2` / `1.1.9`).
@@ -30,3 +30,5 @@ All 49 first-party scripts across `system_tools`, `network_test`, `performance_t
 - `install_deps.sh`: Scoped third-party repositories (Docker/NodeSource added only when selected), `--dry-run`, `--yes`, `resolve_log_dir`, and mocked real-path tests (`1.1.7` / `1.1.9` / `1.1.10`).
 - Supply-chain hardening: Zero `curl -k` / `--no-check-certificate`, zero `apt-key add`, `signed-by` keyrings across all apt installers, verified checksums/PGP for Go/Node/Python/Ruby/Rust/Java/Maven/Gradle/Redis/Nginx/WP-CLI/Jenkins WAR (`1.1.8` - `1.1.32`).
 - `system_tools/` strict mode & `modern_cli`/installer mocked real-path tests (`1.1.33`).
+- `TEMP_DIR` config-clobber & `EXIT`-trap fix across all 8 net/perf scripts; `streaming_unlock_test.sh` & `bandwidth_test.sh` overhauls with behavioral mock tests (`1.1.34` - `1.1.35`).
+- Eliminated all 9 `set -e` zero-based `((var++))` crash traps; overhauled `ip_quality_test.sh`, `network_quality_test.sh`, and `backhaul_route_test.sh`; removed all 35 `grep -P` and 12 `date +%s.%N` calls repo-wide for Alpine/BusyBox portability with static regression guards and behavioral mocks (`1.1.36`).
