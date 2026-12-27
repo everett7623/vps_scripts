@@ -310,6 +310,132 @@ PATH="${BW_BIN}:${PATH}" VPS_LOG_DIR="${BW_LOGS}" BW_COUNT_FILE="${BW_COUNT}" \
     bash "${BANDWIDTH}" --skip-install </dev/null >"${BW_OUT}" 2>&1 \
     || fail "bandwidth_test.sh interactive menu did not exit cleanly on EOF"
 
+# Behavioral mock: ip_quality_test.sh (GeoIP + DNSBL hit + open port + Tor + EOF menu)
+IPQ_BIN="${TEST_ROOT}/ipq_bin"
+IPQ_LOGS="${TEST_ROOT}/ipq_logs"
+IPQ_OUT="${TEST_ROOT}/ipq_out.txt"
+mkdir -p "${IPQ_BIN}" "${IPQ_LOGS}"
+
+cat > "${IPQ_BIN}/curl" <<'STUB'
+#!/bin/bash
+url=""
+for a in "$@"; do
+    case "$a" in
+        http://*|https://*) url="$a" ;;
+    esac
+done
+case "${url}" in
+    *api.ip.sb/ip*) printf '203.0.113.42\n' ;;
+    *api.ip.sb/geoip/*) printf '%s\n' '{"country":"United States","region":"California","city":"San Jose","isp":"Example Cloud Hosting","organization":"Example Cloud Hosting","asn_organization":"AS64512 Example"}' ;;
+    *check.torproject.org/torbulkexitlist*) printf '198.51.100.1\n' ;;
+    *) exit 1 ;;
+esac
+STUB
+
+cat > "${IPQ_BIN}/dig" <<'STUB'
+#!/bin/bash
+case "$*" in
+    *-x\ 203.0.113.42*) printf 'host.example.test.\n' ;;
+    *host.example.test*) printf '203.0.113.42\n' ;;
+    *zen.spamhaus.org*)
+        case "$*" in
+            *TXT*) printf '"Listed for test"\n' ;;
+            *) printf '127.0.0.2\n' ;;
+        esac
+        ;;
+    *) printf '' ;;
+esac
+exit 0
+STUB
+
+cat > "${IPQ_BIN}/whois" <<'STUB'
+#!/bin/bash
+printf 'OrgName: Example Vultr Cloud\n'
+exit 0
+STUB
+
+cat > "${IPQ_BIN}/timeout" <<'STUB'
+#!/bin/bash
+case "$*" in
+    */22*) exit 0 ;;
+    *whois*) shift; exec "$@" ;;
+    *) exit 1 ;;
+esac
+STUB
+chmod +x "${IPQ_BIN}/curl" "${IPQ_BIN}/dig" "${IPQ_BIN}/whois" "${IPQ_BIN}/timeout"
+
+PATH="${IPQ_BIN}:${PATH}" VPS_LOG_DIR="${IPQ_LOGS}" \
+    bash "${IP_QUALITY}" 203.0.113.42 </dev/null >"${IPQ_OUT}" 2>&1 \
+    || fail "ip_quality_test.sh 203.0.113.42 exited non-zero"
+sed 's/\x1b\[[0-9;]*m//g' "${IPQ_OUT}" > "${IPQ_OUT}.plain"
+grep -Fq '数据中心IP' "${IPQ_OUT}.plain" || fail "ip_quality_test.sh missing datacenter IP classification"
+grep -Fq '命中: 1' "${IPQ_OUT}.plain" || fail "ip_quality_test.sh missing expected DNSBL hit count"
+grep -Fq '发现 1 个开放端口' "${IPQ_OUT}.plain" || fail "ip_quality_test.sh missing expected open port count"
+grep -Fq '风险评分:' "${IPQ_OUT}.plain" || fail "ip_quality_test.sh missing risk score"
+
+PATH="${IPQ_BIN}:${PATH}" VPS_LOG_DIR="${IPQ_LOGS}" \
+    bash "${IP_QUALITY}" </dev/null >"${IPQ_OUT}" 2>&1 \
+    || fail "ip_quality_test.sh interactive menu did not exit cleanly on EOF"
+
+# Behavioral mock: network_quality_test.sh (--basic with empty public_ip + accurate avg latency score + EOF menu)
+NQ_BIN="${TEST_ROOT}/nq_bin"
+NQ_LOGS="${TEST_ROOT}/nq_logs"
+NQ_OUT="${TEST_ROOT}/nq_out.txt"
+mkdir -p "${NQ_BIN}" "${NQ_LOGS}"
+
+cat > "${NQ_BIN}/curl" <<'STUB'
+#!/bin/bash
+# Return empty to verify unbound $country regression stays fixed
+exit 1
+STUB
+
+cat > "${NQ_BIN}/ping" <<'STUB'
+#!/bin/bash
+printf '6 packets transmitted, 6 received, 0%% packet loss, time 100ms\n'
+printf 'rtt min/avg/max/mdev = 10.0/20.0/30.0/2.0 ms\n'
+exit 0
+STUB
+
+cat > "${NQ_BIN}/dig" <<'STUB'
+#!/bin/bash
+printf ';; Query time: 15 msec\n'
+printf '93.184.216.34\n'
+exit 0
+STUB
+
+cat > "${NQ_BIN}/timeout" <<'STUB'
+#!/bin/bash
+exit 0
+STUB
+chmod +x "${NQ_BIN}/curl" "${NQ_BIN}/ping" "${NQ_BIN}/dig" "${NQ_BIN}/timeout"
+
+NQ_SCRIPT="${NETWORK_DIR}/network_quality_test.sh"
+PATH="${NQ_BIN}:${PATH}" VPS_LOG_DIR="${NQ_LOGS}" \
+    bash "${NQ_SCRIPT}" --basic --skip-install </dev/null >"${NQ_OUT}" 2>&1 \
+    || fail "network_quality_test.sh --basic --skip-install exited non-zero"
+sed 's/\x1b\[[0-9;]*m//g' "${NQ_OUT}" > "${NQ_OUT}.plain"
+grep -Fq '平均延迟: 20.00 ms' "${NQ_OUT}.plain" || fail "network_quality_test.sh avg latency scoring broken"
+grep -Fq '综合评分: 100/100' "${NQ_OUT}.plain" || fail "network_quality_test.sh expected 100/100 score"
+grep -Fq '平均响应: ' "${NQ_OUT}.plain" || fail "network_quality_test.sh DNS response summary missing"
+
+PATH="${NQ_BIN}:${PATH}" VPS_LOG_DIR="${NQ_LOGS}" \
+    bash "${NQ_SCRIPT}" --skip-install </dev/null >"${NQ_OUT}" 2>&1 \
+    || fail "network_quality_test.sh interactive menu did not exit cleanly on EOF"
+
+# Behavioral mock: backhaul_route_test.sh (--fast runs without root + POSIX ping/GeoIP + EOF menu)
+BH_LOGS="${TEST_ROOT}/bh_logs"
+BH_OUT="${TEST_ROOT}/bh_out.txt"
+mkdir -p "${BH_LOGS}"
+PATH="${NQ_BIN}:${PATH}" VPS_LOG_DIR="${BH_LOGS}" \
+    bash "${BACKHAUL}" --fast --skip-install </dev/null >"${BH_OUT}" 2>&1 \
+    || fail "backhaul_route_test.sh --fast --skip-install exited non-zero"
+grep -Fq '北京电信' "${BH_OUT}" || fail "backhaul_route_test.sh --fast missing CN target output"
+grep -Fq '20.0ms' "${BH_OUT}" || fail "backhaul_route_test.sh --fast missing parsed ping latency"
+
+PATH="${NQ_BIN}:${PATH}" VPS_LOG_DIR="${BH_LOGS}" \
+    bash "${BACKHAUL}" --skip-install </dev/null >"${BH_OUT}" 2>&1 \
+    || fail "backhaul_route_test.sh interactive menu did not exit cleanly on EOF"
+
 # Preferred path is under a regular file so mkdir must fail → fallback
 touch "${TEST_ROOT}/blocker"
 export VPS_LOG_DIR="${TEST_ROOT}/blocker/nested_logs"

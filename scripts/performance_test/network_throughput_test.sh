@@ -157,9 +157,10 @@ get_network_info() {
         echo -e "${CYAN}主接口:${NC} $primary_iface"
         
         # 获取接口信息
-        local ip_addr=$(ip addr show "$primary_iface" | grep "inet " | awk '{print $2}' | cut -d/ -f1)
-        local mac_addr=$(ip link show "$primary_iface" | grep "link/ether" | awk '{print $2}')
-        local mtu=$(ip link show "$primary_iface" | grep -oP 'mtu \K\d+')
+        local ip_addr mac_addr mtu
+        ip_addr=$(ip addr show "$primary_iface" 2>/dev/null | grep "inet " | awk '{print $2}' | cut -d/ -f1 | head -n 1 || true)
+        mac_addr=$(ip link show "$primary_iface" 2>/dev/null | grep "link/ether" | awk '{print $2}' | head -n 1 || true)
+        mtu=$(ip link show "$primary_iface" 2>/dev/null | sed -n 's/.*mtu \([0-9][0-9]*\).*/\1/p' | head -n 1 || true)
         
         echo -e "${CYAN}IP地址:${NC} $ip_addr"
         echo -e "${CYAN}MAC地址:${NC} $mac_addr"
@@ -257,8 +258,9 @@ iperf3_test() {
         
         if [ $? -eq 0 ]; then
             # 提取结果
-            local udp_speed=$(grep "0.00-$TEST_DURATION" "$TEMP_DIR/iperf3_udp.txt" | tail -1 | awk '{print $(NF-3)" "$NF}')
-            local udp_loss=$(grep "0.00-$TEST_DURATION" "$TEMP_DIR/iperf3_udp.txt" | tail -1 | grep -oP '\(\K[^)]+' | grep -oP '[0-9.]+%')
+            local udp_speed udp_loss
+            udp_speed=$(grep "0.00-$TEST_DURATION" "$TEMP_DIR/iperf3_udp.txt" 2>/dev/null | tail -n 1 | awk '{print $(NF-3)" "$NF}' || true)
+            udp_loss=$(grep "0.00-$TEST_DURATION" "$TEMP_DIR/iperf3_udp.txt" 2>/dev/null | tail -n 1 | sed -n 's/.*(\([0-9][0-9.]*%\)).*/\1/p' || true)
             
             echo -e "${GREEN}UDP速率: $udp_speed${NC}"
             echo -e "${GREEN}UDP丢包: ${udp_loss:-0%}${NC}"
@@ -311,25 +313,31 @@ jitter_test() {
         print_msg "$CYAN" "测试到 $host 的延迟抖动..."
         
         # ping测试收集数据
-        local ping_output=$(ping -c 100 -i 0.2 "$host" 2>&1)
-        
-        if echo "$ping_output" | grep -q "min/avg/max/mdev"; then
-            local stats=$(echo "$ping_output" | grep "min/avg/max/mdev")
-            local mdev=$(echo "$stats" | grep -oP 'mdev = \K[0-9.]+')
-            local avg=$(echo "$stats" | grep -oP 'avg = \K[0-9.]+')
-            local loss=$(echo "$ping_output" | grep -oP '[0-9]+(?=% packet loss)')
-            
+        local ping_output
+        ping_output=$(ping -c 100 -i 0.2 "$host" 2>&1 || true)
+
+        if printf '%s\n' "$ping_output" | grep -q "min/avg/max"; then
+            local stats avg mdev loss loss_int
+            stats=$(printf '%s\n' "$ping_output" | awk -F'=' '/min\/avg\/max/ { gsub(/^[[:space:]]+|[[:space:]]+ms.*/, "", $2); print $2; exit }')
+            avg=$(printf '%s' "$stats" | awk -F'/' '{print $2}')
+            mdev=$(printf '%s' "$stats" | awk -F'/' '{print $4}')
+            mdev="${mdev:-0}"
+            loss=$(printf '%s\n' "$ping_output" | sed -n 's/.* \([0-9][0-9.]*\)% packet loss.*/\1/p' | head -n 1)
+            loss="${loss:-100}"
+            loss_int="${loss%%.*}"
+            loss_int="${loss_int:-100}"
+
             echo -e "${GREEN}  平均延迟: ${avg}ms${NC}"
             echo -e "${GREEN}  抖动(mdev): ${mdev}ms${NC}"
             echo -e "${GREEN}  丢包率: ${loss}%${NC}"
-            
+
             # 评估网络质量
             local quality="未知"
-            if [ "$loss" -eq 0 ] && (( $(echo "$mdev < 5" | bc -l) )); then
+            if [ "$loss_int" -eq 0 ] && awk -v m="$mdev" 'BEGIN { exit !((m + 0) < 5) }'; then
                 quality="${GREEN}优秀${NC}"
-            elif [ "$loss" -lt 1 ] && (( $(echo "$mdev < 20" | bc -l) )); then
+            elif [ "$loss_int" -lt 1 ] && awk -v m="$mdev" 'BEGIN { exit !((m + 0) < 20) }'; then
                 quality="${YELLOW}良好${NC}"
-            elif [ "$loss" -lt 5 ] && (( $(echo "$mdev < 50" | bc -l) )); then
+            elif [ "$loss_int" -lt 5 ] && awk -v m="$mdev" 'BEGIN { exit !((m + 0) < 50) }'; then
                 quality="${YELLOW}一般${NC}"
             else
                 quality="${RED}较差${NC}"
@@ -367,9 +375,11 @@ concurrent_connection_test() {
     # 使用ss统计当前连接
     print_msg "$CYAN" "\n当前连接状态:"
     
-    local established=$(ss -s | grep "estab" | grep -oP '\d+' | head -1)
-    local time_wait=$(ss -s | grep "timewait" | grep -oP '\d+' | head -1)
-    local total_sockets=$(ss -s | grep "Total:" | awk '{print $2}')
+    local ss_out established time_wait total_sockets
+    ss_out=$(ss -s 2>/dev/null || true)
+    established=$(printf '%s\n' "$ss_out" | sed -n 's/.*estab \([0-9][0-9]*\).*/\1/p' | head -n 1 || true)
+    time_wait=$(printf '%s\n' "$ss_out" | sed -n 's/.*timewait \([0-9][0-9]*\).*/\1/p' | head -n 1 || true)
+    total_sockets=$(printf '%s\n' "$ss_out" | awk '/^Total:/ { print $2; exit }' || true)
     
     echo -e "  已建立连接: ${established:-0}"
     echo -e "  TIME_WAIT: ${time_wait:-0}"
@@ -389,11 +399,14 @@ concurrent_connection_test() {
         echo ""
         
         # 分析结果
-        local total_throughput=0
+        local total_throughput="0"
         for i in {1..5}; do
             if [ -f "$TEMP_DIR/concurrent_$i.txt" ]; then
-                local throughput=$(grep -oP '\d+\.\d+ Mbps' "$TEMP_DIR/concurrent_$i.txt" | tail -1 | awk '{print $1}')
-                [ -n "$throughput" ] && total_throughput=$(echo "$total_throughput + $throughput" | bc)
+                local throughput
+                throughput=$(grep -oE '[0-9]+\.[0-9]+ Mbps' "$TEMP_DIR/concurrent_$i.txt" 2>/dev/null | tail -n 1 | awk '{print $1}' || true)
+                if [ -n "$throughput" ]; then
+                    total_throughput=$(awk -v t="$total_throughput" -v v="$throughput" 'BEGIN { printf "%.2f", t + v }')
+                fi
             fi
         done
         
@@ -420,8 +433,9 @@ packet_rate_test() {
         print_msg "$CYAN" "测试小包转发性能..."
         
         # 64字节包测试
-        local small_packet_test=$(timeout 10 hping3 -c 10000 -d 20 -S -w 64 -p 80 --fast 127.0.0.1 2>&1)
-        local pps=$(echo "$small_packet_test" | grep -oP '\d+ packets transmitted' | awk '{print $1/10 " pps"}')
+        local small_packet_test pps
+        small_packet_test=$(timeout 10 hping3 -c 10000 -d 20 -S -w 64 -p 80 --fast 127.0.0.1 2>&1 || true)
+        pps=$(printf '%s\n' "$small_packet_test" | sed -n 's/.* \([0-9][0-9]*\) packets transmitted.*/\1/p' | head -n 1 | awk '{ if ($1 != "") printf "%.1f pps", $1 / 10 }' || true)
         
         if [ -n "$pps" ]; then
             echo -e "${GREEN}小包转发率: $pps${NC}"
@@ -445,8 +459,9 @@ packet_rate_test() {
             iperf3 -c 127.0.0.1 -p $((IPERF_PORT + 1)) -u -l $size -t 5 -f k > "$TEMP_DIR/packet_$size.txt" 2>&1
             
             if [ -f "$TEMP_DIR/packet_$size.txt" ]; then
-                local rate=$(grep -oP '\d+\.\d+ Kbits/sec' "$TEMP_DIR/packet_$size.txt" | tail -1)
-                echo -e "\r${GREEN}${size}字节包: $rate${NC}"
+                local rate
+                rate=$(grep -oE '[0-9]+\.[0-9]+ Kbits/sec' "$TEMP_DIR/packet_$size.txt" 2>/dev/null | tail -n 1 || true)
+                echo -e "\r${GREEN}${size}字节包: ${rate:-未知}${NC}"
             fi
         done
         
@@ -501,34 +516,24 @@ network_stack_test() {
 http_performance_test() {
     print_msg "$BLUE" "\n========== HTTP性能测试 =========="
     
-    # 使用curl测试HTTP性能
+    # 使用curl测试HTTPS性能
     local test_urls=(
-        "http://www.google.com"
-        "http://www.cloudflare.com"
-        "http://www.baidu.com"
+        "https://www.google.com"
+        "https://www.cloudflare.com"
+        "https://www.baidu.com"
     )
-    
+
     for url in "${test_urls[@]}"; do
         print_msg "$CYAN" "测试 $url..."
-        
-        # 测试连接性能
-        local curl_output=$(curl -o /dev/null -s -w '%{time_namelookup} %{time_connect} %{time_starttransfer} %{time_total} %{speed_download}\n' "$url" 2>&1)
-        
-        if [ $? -eq 0 ]; then
-            local dns_time=$(echo "$curl_output" | awk '{print $1}')
-            local connect_time=$(echo "$curl_output" | awk '{print $2}')
-            local ttfb=$(echo "$curl_output" | awk '{print $3}')
-            local total_time=$(echo "$curl_output" | awk '{print $4}')
-            local speed=$(echo "$curl_output" | awk '{print $5}')
-            
-            # 转换为毫秒
-            dns_time=$(echo "$dns_time * 1000" | bc)
-            connect_time=$(echo "$connect_time * 1000" | bc)
-            ttfb=$(echo "$ttfb * 1000" | bc)
-            total_time=$(echo "$total_time * 1000" | bc)
-            
-            # 转换速度为Mbps
-            speed=$(echo "scale=2; $speed * 8 / 1000000" | bc)
+
+        local curl_output=""
+        if curl_output=$(curl -o /dev/null -fsSL --connect-timeout 5 --max-time 10 -w '%{time_namelookup} %{time_connect} %{time_starttransfer} %{time_total} %{speed_download}\n' "$url" 2>/dev/null); then
+            local dns_time connect_time ttfb total_time speed
+            dns_time=$(printf '%s' "$curl_output" | awk '{ printf "%.2f", $1 * 1000 }')
+            connect_time=$(printf '%s' "$curl_output" | awk '{ printf "%.2f", $2 * 1000 }')
+            ttfb=$(printf '%s' "$curl_output" | awk '{ printf "%.2f", $3 * 1000 }')
+            total_time=$(printf '%s' "$curl_output" | awk '{ printf "%.2f", $4 * 1000 }')
+            speed=$(printf '%s' "$curl_output" | awk '{ printf "%.2f", ($5 * 8) / 1000000 }')
             
             echo -e "  DNS解析: ${dns_time}ms"
             echo -e "  建立连接: ${connect_time}ms"
@@ -557,33 +562,34 @@ calculate_score() {
     print_msg "$BLUE" "\n========== 网络性能评分 =========="
     
     # 提取测试数据进行评分
-    local tcp_speed=$(grep "TCP发送:" "$REPORT_FILE" | grep -oP '\d+\.?\d*' | head -1)
-    local udp_speed=$(grep "UDP速率:" "$REPORT_FILE" | grep -oP '\d+\.?\d*' | head -1)
-    local local_speed=$(grep "回环速度:" "$REPORT_FILE" | grep -oP '\d+\.?\d*' | head -1)
-    
+    local tcp_speed udp_speed local_speed
+    tcp_speed=$(grep "发送速率:" "$REPORT_FILE" 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)?' | head -n 1 || true)
+    udp_speed=$(grep "UDP速率:" "$REPORT_FILE" 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)?' | head -n 1 || true)
+    local_speed=$(grep "回环速度:" "$REPORT_FILE" 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)?' | head -n 1 || true)
+
     # 简单评分系统
     local score=0
     local level=""
     local color=""
-    
+
     # TCP速度评分（假设单位是Mbps）
     if [ -n "$tcp_speed" ]; then
-        if (( $(echo "$tcp_speed > 5000" | bc -l) )); then
+        if awk -v v="$tcp_speed" 'BEGIN { exit !((v + 0) > 5000) }'; then
             score=$((score + 40))
-        elif (( $(echo "$tcp_speed > 1000" | bc -l) )); then
+        elif awk -v v="$tcp_speed" 'BEGIN { exit !((v + 0) > 1000) }'; then
             score=$((score + 30))
-        elif (( $(echo "$tcp_speed > 100" | bc -l) )); then
+        elif awk -v v="$tcp_speed" 'BEGIN { exit !((v + 0) > 100) }'; then
             score=$((score + 20))
         else
             score=$((score + 10))
         fi
     fi
-    
+
     # 本地回环速度评分
     if [ -n "$local_speed" ]; then
-        if (( $(echo "$local_speed > 20000" | bc -l) )); then
+        if awk -v v="$local_speed" 'BEGIN { exit !((v + 0) > 20000) }'; then
             score=$((score + 30))
-        elif (( $(echo "$local_speed > 10000" | bc -l) )); then
+        elif awk -v v="$local_speed" 'BEGIN { exit !((v + 0) > 10000) }'; then
             score=$((score + 20))
         else
             score=$((score + 10))
@@ -670,110 +676,130 @@ generate_report() {
     print_msg "$GREEN" "\n测试报告已保存到: $summary_file"
 }
 
+clear_screen() {
+    if [ -t 1 ] && command -v clear >/dev/null 2>&1; then
+        clear || true
+    fi
+}
+
 # 交互式菜单
 interactive_menu() {
-    clear
-    echo -e "${PURPLE}╔════════════════════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${PURPLE}║                      VPS 网络吞吐量测试工具 v1.0                          ║${NC}"
-    echo -e "${PURPLE}╚════════════════════════════════════════════════════════════════════════════╝${NC}"
-    echo ""
-    
-    echo -e "${CYAN}请选择测试模式:${NC}"
-    echo -e "${GREEN}1)${NC} 服务器模式 (等待客户端连接)"
-    echo -e "${GREEN}2)${NC} 客户端模式 (连接到服务器)"
-    echo -e "${GREEN}3)${NC} 本地测试 (推荐)"
-    echo -e "${GREEN}4)${NC} 网络性能综合测试"
-    echo -e "${GREEN}5)${NC} 单项测试"
-    echo -e "${GREEN}0)${NC} 退出"
-    echo ""
-    
-    read -p "请输入选项 [0-5]: " choice
-    
-    case $choice in
-        1)
-            SERVER_MODE=true
-            iperf3_test
-            ;;
-        2)
-            read -p "请输入服务器IP地址: " SERVER_IP
-            if [[ "$SERVER_IP" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
-                CLIENT_MODE=true
+    while true; do
+        clear_screen
+        echo -e "${PURPLE}╔════════════════════════════════════════════════════════════════════════════╗${NC}"
+        echo -e "${PURPLE}║                      VPS 网络吞吐量测试工具 v1.0                          ║${NC}"
+        echo -e "${PURPLE}╚════════════════════════════════════════════════════════════════════════════╝${NC}"
+        echo ""
+
+        echo -e "${CYAN}请选择测试模式:${NC}"
+        echo -e "${GREEN}1)${NC} 服务器模式 (等待客户端连接)"
+        echo -e "${GREEN}2)${NC} 客户端模式 (连接到服务器)"
+        echo -e "${GREEN}3)${NC} 本地测试 (推荐)"
+        echo -e "${GREEN}4)${NC} 网络性能综合测试"
+        echo -e "${GREEN}5)${NC} 单项测试"
+        echo -e "${GREEN}0)${NC} 退出"
+        echo ""
+
+        local choice=""
+        if ! read -r -p "请输入选项 [0-5]: " choice; then
+            return 0
+        fi
+
+        case $choice in
+            1)
+                SERVER_MODE=true
+                iperf3_test
+                return 0
+                ;;
+            2)
+                if ! read -r -p "请输入服务器IP地址: " SERVER_IP; then
+                    return 0
+                fi
+                if [[ "$SERVER_IP" =~ ^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$ ]]; then
+                    CLIENT_MODE=true
+                    get_network_info
+                    iperf3_test
+                    jitter_test
+                    generate_report
+                    return 0
+                else
+                    print_msg "$RED" "无效的IP地址"
+                    sleep 1
+                fi
+                ;;
+            3)
+                LOCAL_MODE=true
                 get_network_info
                 iperf3_test
                 jitter_test
+                concurrent_connection_test
+                packet_rate_test
+                network_stack_test
+                http_performance_test
+                calculate_score
                 generate_report
-            else
-                print_msg "$RED" "无效的IP地址"
-                sleep 2
-                interactive_menu
-            fi
-            ;;
-        3)
-            LOCAL_MODE=true
-            get_network_info
-            iperf3_test
-            jitter_test
-            concurrent_connection_test
-            packet_rate_test
-            network_stack_test
-            http_performance_test
-            calculate_score
-            generate_report
-            ;;
-        4)
-            get_network_info
-            jitter_test
-            concurrent_connection_test
-            network_stack_test
-            http_performance_test
-            calculate_score
-            generate_report
-            ;;
-        5)
-            single_test_menu
-            ;;
-        0)
-            print_msg "$YELLOW" "退出程序"
-            exit 0
-            ;;
-        *)
-            print_msg "$RED" "无效选项"
-            sleep 2
-            interactive_menu
-            ;;
-    esac
+                return 0
+                ;;
+            4)
+                get_network_info
+                jitter_test
+                concurrent_connection_test
+                network_stack_test
+                http_performance_test
+                calculate_score
+                generate_report
+                return 0
+                ;;
+            5)
+                single_test_menu
+                ;;
+            0)
+                print_msg "$YELLOW" "退出程序"
+                return 0
+                ;;
+            *)
+                print_msg "$RED" "无效选项"
+                sleep 1
+                ;;
+        esac
+    done
 }
 
 # 单项测试菜单
 single_test_menu() {
-    clear
-    echo -e "${CYAN}选择要进行的测试:${NC}"
-    echo -e "${GREEN}1)${NC} iperf3吞吐量测试"
-    echo -e "${GREEN}2)${NC} 延迟抖动测试"
-    echo -e "${GREEN}3)${NC} 并发连接测试"
-    echo -e "${GREEN}4)${NC} 包转发率测试"
-    echo -e "${GREEN}5)${NC} HTTP性能测试"
-    echo -e "${GREEN}0)${NC} 返回主菜单"
-    echo ""
-    
-    read -p "请输入选项 [0-5]: " test_choice
-    
-    case $test_choice in
-        1) 
-            LOCAL_MODE=true
-            iperf3_test 
-            ;;
-        2) jitter_test ;;
-        3) concurrent_connection_test ;;
-        4) packet_rate_test ;;
-        5) http_performance_test ;;
-        0) interactive_menu ;;
-        *)
-            print_msg "$RED" "无效选项"
-            sleep 2
-            single_test_menu
-            ;;
-    esac
+    while true; do
+        clear_screen
+        echo -e "${CYAN}选择要进行的测试:${NC}"
+        echo -e "${GREEN}1)${NC} iperf3吞吐量测试"
+        echo -e "${GREEN}2)${NC} 延迟抖动测试"
+        echo -e "${GREEN}3)${NC} 并发连接测试"
+        echo -e "${GREEN}4)${NC} 包转发率测试"
+        echo -e "${GREEN}5)${NC} HTTP性能测试"
+        echo -e "${GREEN}0)${NC} 返回主菜单"
+        echo ""
+
+        local test_choice=""
+        if ! read -r -p "请输入选项 [0-5]: " test_choice; then
+            return 0
+        fi
+
+        case $test_choice in
+            1)
+                LOCAL_MODE=true
+                iperf3_test
+                return 0
+                ;;
+            2) jitter_test; return 0 ;;
+            3) concurrent_connection_test; return 0 ;;
+            4) packet_rate_test; return 0 ;;
+            5) http_performance_test; return 0 ;;
+            0) return 0 ;;
+            *)
+                print_msg "$RED" "无效选项"
+                sleep 1
+                ;;
+        esac
+    done
 }
 
 # 显示帮助

@@ -1,40 +1,58 @@
 #!/bin/bash
 set -euo pipefail
 export DEBIAN_FRONTEND="${DEBIAN_FRONTEND:-noninteractive}"
-
-#==============================================================================
+# ==============================================================================
 # 脚本名称: network_quality_test.sh
-# 描述: VPS综合网络质量测试脚本 - 包含延迟、丢包、端口、连通性等全面测试
+# 仓库地址: https://github.com/everett7623/vps_scripts
+# 脚本路径: scripts/network_test/network_quality_test.sh
+# 描述: VPS 综合网络质量测试工具 (v2.0.0 稳定加固版)
+#       包含多源 HTTPS 网络信息、去重延迟/丢包测试、DNS 响应测试、
+#       TCP/UDP 连通性、MTU 探测、本地端口/防火墙与路由质量分析。
+# 使用方法: bash network_quality_test.sh [--basic | --full] [--port] [--skip-install]
 # 作者: everettlabs
-# 路径: vps_scripts/scripts/network_test/network_quality_test.sh
-# 使用方法: bash network_quality_test.sh [选项]
-# 选项: --basic (基础测试) --full (完整测试) --port (端口扫描)
-# 更新日期: 2024-06-17
-#==============================================================================
+# 更新日期: 2026-12-27
+# ==============================================================================
 
-# 颜色定义
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[0;33m'
-BLUE='\033[0;34m'
-PURPLE='\033[0;35m'
-CYAN='\033[0;36m'
-WHITE='\033[0;37m'
-NC='\033[0m' # No Color
+# ------------------------------------------------------------------------------
+# 1. 环境初始化
+# ------------------------------------------------------------------------------
 
-# 配置变量
-CURRENT_TIME=$(date +%Y%m%d_%H%M%S)
 SCRIPT_PATH=$(readlink -f "$0" 2>/dev/null || echo "$0")
 SCRIPT_DIR=$(dirname "$SCRIPT_PATH")
 PROJECT_ROOT=$(dirname "$(dirname "$SCRIPT_DIR")")
+
+CURRENT_TIME=$(date +%Y%m%d_%H%M%S)
+
+# 加载公共库
 LIB_FILE="$PROJECT_ROOT/lib/common_functions.sh"
 CONFIG_FILE="$PROJECT_ROOT/config/vps_scripts.conf"
 
 if [ -f "$LIB_FILE" ]; then
     # shellcheck source=/dev/null
     source "$LIB_FILE"
-    [ -f "$CONFIG_FILE" ] && source "$CONFIG_FILE"
+    if [ -f "$CONFIG_FILE" ]; then
+        # shellcheck source=/dev/null
+        source "$CONFIG_FILE"
+    fi
 else
+    RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[0;33m'; BLUE='\033[0;34m'
+    PURPLE='\033[0;35m'; CYAN='\033[0;36m'; WHITE='\033[0;37m'; BOLD='\033[1m'; DIM='\033[2m'; NC='\033[0m'
+    print_info() { echo -e "${CYAN}[信息] $1${NC}"; }
+    print_success() { echo -e "${GREEN}[成功] $1${NC}"; }
+    print_warn() { echo -e "${YELLOW}[警告] $1${NC}"; }
+    print_error() { echo -e "${RED}[错误] $1${NC}"; }
+    print_header() { echo -e "\n${YELLOW}=== $1 ===${NC}\n"; }
+    print_title() { echo -e "\n${BOLD}${WHITE}  [ $1 ]${NC}\n${PURPLE}------------------------------------------------------------${NC}"; }
+    print_menu_item() { printf "  %b%2s%b. %s  %b%s%b\n" "${YELLOW}" "$1" "${NC}" "$2" "${DIM}" "${3:-}" "${NC}"; }
+    read_menu_choice() {
+        MENU_CHOICE=""
+        read -r -p "$1" MENU_CHOICE || return 1
+    }
+    pause_for_menu() {
+        echo ""
+        read -n 1 -s -r -p "按任意键返回菜单..." || true
+        echo ""
+    }
     safe_mkdir() { local dir="${1}"; [ -d "${dir}" ] || mkdir -p -- "${dir}"; }
     init_script_dirs() {
         local script_name="${1:-vps_script}"
@@ -58,56 +76,58 @@ else
     }
 fi
 
-# 测试模式
+# 测试模式与参数
 BASIC_MODE=false
 FULL_MODE=false
 PORT_SCAN=false
 SKIP_INSTALL=false
 
-# 测试参数
-PING_COUNT=10
-PING_TIMEOUT=5
-MTR_COUNT=20
-PORT_TIMEOUT=2
+PING_COUNT="${PING_COUNT:-6}"
+PING_TIMEOUT="${PING_TIMEOUT:-3}"
+MTR_COUNT="${MTR_COUNT:-10}"
+PORT_TIMEOUT="${PORT_TIMEOUT:-2}"
 
-# 测试目标
-declare -A PING_TARGETS
-PING_TARGETS[google_dns]="8.8.8.8:谷歌DNS"
-PING_TARGETS[cloudflare_dns]="1.1.1.1:Cloudflare"
-PING_TARGETS[cn_baidu]="baidu.com:百度"
-PING_TARGETS[cn_aliyun]="223.5.5.5:阿里DNS"
-PING_TARGETS[cn_dnspod]="119.29.29.29:腾讯DNS"
-PING_TARGETS[jp_google]="8.8.8.8:日本谷歌"
-PING_TARGETS[sg_google]="8.8.8.8:新加坡谷歌"
-PING_TARGETS[us_google]="8.8.8.8:美国谷歌"
-PING_TARGETS[eu_google]="8.8.8.8:欧洲谷歌"
+# 结构化延迟/丢包累计器（用于准确评分，不再反向 grep 报告文本）
+LATENCY_SUM="0"
+LATENCY_COUNT=0
+LOSS_SUM="0"
+LOSS_COUNT=0
 
-# 常用端口列表
-declare -A COMMON_PORTS
-COMMON_PORTS[ssh]="22:SSH"
-COMMON_PORTS[http]="80:HTTP"
-COMMON_PORTS[https]="443:HTTPS"
-COMMON_PORTS[ftp]="21:FTP"
-COMMON_PORTS[smtp]="25:SMTP"
-COMMON_PORTS[pop3]="110:POP3"
-COMMON_PORTS[imap]="143:IMAP"
-COMMON_PORTS[smtps]="465:SMTPS"
-COMMON_PORTS[submission]="587:Submission"
-COMMON_PORTS[imaps]="993:IMAPS"
-COMMON_PORTS[pop3s]="995:POP3S"
-COMMON_PORTS[mysql]="3306:MySQL"
-COMMON_PORTS[postgresql]="5432:PostgreSQL"
-COMMON_PORTS[redis]="6379:Redis"
-COMMON_PORTS[mongodb]="27017:MongoDB"
-COMMON_PORTS[rdp]="3389:RDP"
-COMMON_PORTS[vnc]="5900:VNC"
+# 去重后的代表性目标（有序数组）
+PING_TARGETS=(
+    "8.8.8.8|Google DNS"
+    "1.1.1.1|Cloudflare DNS"
+    "9.9.9.9|Quad9 DNS"
+    "223.5.5.5|阿里 DNS"
+    "119.29.29.29|腾讯 DNSPod"
+    "baidu.com|百度"
+    "github.com|GitHub"
+)
 
-# 创建必要目录（可写路径回退，避免 set -e / 非 root 崩溃）
+COMMON_PORTS=(
+    "22|SSH"
+    "80|HTTP"
+    "443|HTTPS"
+    "21|FTP"
+    "25|SMTP"
+    "110|POP3"
+    "143|IMAP"
+    "465|SMTPS"
+    "587|Submission"
+    "993|IMAPS"
+    "995|POP3S"
+    "3306|MySQL"
+    "5432|PostgreSQL"
+    "6379|Redis"
+    "27017|MongoDB"
+    "3389|RDP"
+    "5900|VNC"
+)
+
 create_directories() {
     init_script_dirs "network_quality" "${CURRENT_TIME}"
 }
 
-# 清理临时文件
 cleanup() {
     if [ -n "${TEMP_DIR:-}" ] && [ -d "${TEMP_DIR}" ]; then
         rm -rf -- "$TEMP_DIR"
@@ -118,616 +138,557 @@ cleanup() {
 TEMP_DIR=$(mktemp -d "/tmp/network_quality.XXXXXX") || { echo "Failed to create temp dir"; exit 1; }
 trap cleanup EXIT
 
-# 日志记录
+clear_screen() {
+    if [ -t 1 ] && command -v clear >/dev/null 2>&1; then
+        clear || true
+    fi
+}
+
 log() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
+    printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG_FILE"
 }
 
-# 打印消息
-print_msg() {
-    local color=$1
-    local msg=$2
-    echo -e "${color}${msg}${NC}"
-    log "$msg"
+extract_json_string() {
+    local json="$1"
+    local key="$2"
+    printf '%s' "$json" | tr '\r\n' '  ' \
+        | sed -n "s/.*\"${key}\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" \
+        | head -n 1
 }
 
-# 检查依赖工具
+reset_metrics() {
+    LATENCY_SUM="0"
+    LATENCY_COUNT=0
+    LOSS_SUM="0"
+    LOSS_COUNT=0
+}
+
+init_report_header() {
+    {
+        echo "=========================================="
+        echo "         VPS 网络质量测试报告"
+        echo "=========================================="
+        echo "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
+        echo "主机名: $(hostname 2>/dev/null || echo unknown)"
+        echo ""
+    } > "$REPORT_FILE"
+}
+
 check_dependencies() {
-    local deps=("ping" "nc" "nmap" "dig" "mtr" "ss" "iperf3")
+    local deps=("ping" "dig" "mtr" "ss" "curl")
     local missing=()
-    
+    local dep=""
+
     for dep in "${deps[@]}"; do
-        if ! command -v "$dep" &> /dev/null; then
+        if ! command -v "$dep" >/dev/null 2>&1; then
             missing+=("$dep")
         fi
     done
-    
-    if [ ${#missing[@]} -eq 0 ]; then
+
+    if [ "${#missing[@]}" -eq 0 ]; then
         return 0
     fi
 
     if [ "${SKIP_INSTALL}" = true ]; then
-        print_msg "$YELLOW" "缺少工具（已跳过安装）: ${missing[*]}"
+        print_warn "缺少工具（已跳过安装）: ${missing[*]}"
         return 0
     fi
 
-    print_msg "$YELLOW" "缺少工具: ${missing[*]}，正在安装..."
-
-    if command -v apt-get &> /dev/null; then
-        apt-get update -qq &>> "$LOG_FILE" || true
-        apt-get install -y iputils-ping netcat-openbsd nmap dnsutils mtr-tiny iproute2 iperf3 &>> "$LOG_FILE" || true
-    elif command -v yum &> /dev/null; then
-        yum install -y iputils nc nmap bind-utils mtr iproute iperf3 &>> "$LOG_FILE" || true
+    print_warn "缺少工具: ${missing[*]}，尝试安装..."
+    if command -v apt-get >/dev/null 2>&1; then
+        apt-get update -qq >> "$LOG_FILE" 2>&1 || true
+        apt-get install -y iputils-ping dnsutils mtr-tiny iproute2 curl >> "$LOG_FILE" 2>&1 || true
+    elif command -v yum >/dev/null 2>&1; then
+        yum install -y iputils bind-utils mtr iproute curl >> "$LOG_FILE" 2>&1 || true
+    elif command -v apk >/dev/null 2>&1; then
+        apk add --no-cache iputils bind-tools mtr iproute2 curl >> "$LOG_FILE" 2>&1 || true
     fi
 }
 
-# 获取网络信息
+# ------------------------------------------------------------------------------
+# 2. 核心测试模块
+# ------------------------------------------------------------------------------
+
 get_network_info() {
-    print_msg "$BLUE" "========== 网络基本信息 =========="
-    
-    # 公网IP
-    local public_ip=$(curl -s -4 --max-time 5 ip.sb 2>/dev/null)
-    local public_ip6=$(curl -s -6 --max-time 5 ip.sb 2>/dev/null)
-    
-    echo -e "${CYAN}公网IP信息:${NC}"
-    echo -e "  IPv4: ${public_ip:-未检测到}"
-    echo -e "  IPv6: ${public_ip6:-未检测到}"
-    
-    # IP详细信息
-    if [ -n "$public_ip" ]; then
-        local ip_info=$(curl -s --max-time 5 "http://ip-api.com/json/${public_ip}?fields=country,regionName,city,isp,as,org" 2>/dev/null)
-        if [ -n "$ip_info" ]; then
-            local country=$(echo "$ip_info" | grep -oP '"country":\s*"\K[^"]+' || echo "未知")
-            local city=$(echo "$ip_info" | grep -oP '"city":\s*"\K[^"]+' || echo "未知")
-            local isp=$(echo "$ip_info" | grep -oP '"isp":\s*"\K[^"]+' || echo "未知")
-            local org=$(echo "$ip_info" | grep -oP '"org":\s*"\K[^"]+' || echo "未知")
-            
-            echo -e "  位置: $country - $city"
-            echo -e "  ISP: $isp"
-            echo -e "  组织: $org"
+    print_title "网络基本信息"
+
+    local public_ip="" public_ip6=""
+    local country="未知" city="未知" isp="未知" org="未知"
+
+    if command -v curl >/dev/null 2>&1; then
+        public_ip=$(curl -fsSL -4 --connect-timeout 3 --max-time 5 "https://api.ip.sb/ip" 2>/dev/null | tr -d '[:space:]' || true)
+        [ -n "$public_ip" ] || public_ip=$(curl -fsSL -4 --connect-timeout 3 --max-time 5 "https://ifconfig.me/ip" 2>/dev/null | tr -d '[:space:]' || true)
+        public_ip6=$(curl -fsSL -6 --connect-timeout 3 --max-time 5 "https://api.ip.sb/ip" 2>/dev/null | tr -d '[:space:]' || true)
+
+        if [ -n "$public_ip" ]; then
+            local raw=""
+            raw=$(curl -fsSL --connect-timeout 3 --max-time 5 "https://api.ip.sb/geoip/${public_ip}" 2>/dev/null || true)
+            if [ -n "$raw" ]; then
+                country=$(extract_json_string "$raw" "country")
+                city=$(extract_json_string "$raw" "city")
+                isp=$(extract_json_string "$raw" "isp")
+                org=$(extract_json_string "$raw" "organization")
+            fi
+            if [ -z "$country" ]; then
+                raw=$(curl -fsSL --connect-timeout 3 --max-time 5 "https://ipapi.co/${public_ip}/json/" 2>/dev/null || true)
+                if [ -n "$raw" ]; then
+                    country=$(extract_json_string "$raw" "country_name")
+                    city=$(extract_json_string "$raw" "city")
+                    org=$(extract_json_string "$raw" "org")
+                    isp="$org"
+                fi
+            fi
+            country="${country:-未知}"
+            city="${city:-未知}"
+            isp="${isp:-未知}"
+            org="${org:-未知}"
         fi
     fi
-    
-    # 网络接口信息
-    echo -e "\n${CYAN}网络接口:${NC}"
-    ip -o link show | grep -v lo | while read -r line; do
-        local iface=$(echo "$line" | awk -F': ' '{print $2}')
-        local state=$(echo "$line" | grep -oP 'state \K\w+')
-        local mtu=$(echo "$line" | grep -oP 'mtu \K\d+')
-        echo -e "  $iface: 状态=$state, MTU=$mtu"
-    done
-    
-    # DNS服务器
-    echo -e "\n${CYAN}DNS服务器:${NC}"
-    if [ -f /etc/resolv.conf ]; then
-        grep "^nameserver" /etc/resolv.conf | awk '{print "  " $2}'
+
+    echo -e "  IPv4: ${GREEN}${public_ip:-未检测到}${NC} | IPv6: ${CYAN}${public_ip6:-未检测到}${NC}"
+    echo -e "  位置: ${country} - ${city} | ISP: ${isp} | 组织: ${org}"
+
+    if command -v ip >/dev/null 2>&1; then
+        echo -e "\n  ${CYAN}网络接口:${NC}"
+        ip -o link show 2>/dev/null | grep -v ' lo:' | while IFS= read -r line; do
+            local iface="" state="" mtu=""
+            iface=$(printf '%s' "$line" | awk -F': ' '{print $2}')
+            state=$(printf '%s' "$line" | sed -n 's/.*state \([^[:space:]]*\).*/\1/p')
+            mtu=$(printf '%s' "$line" | sed -n 's/.*mtu \([0-9][0-9]*\).*/\1/p')
+            echo "    ${iface:-unknown}: 状态=${state:-UNKNOWN}, MTU=${mtu:-未知}"
+        done || true
     fi
-    
-    # 保存到报告
+
+    if [ -f /etc/resolv.conf ]; then
+        echo -e "\n  ${CYAN}DNS 服务器:${NC}"
+        awk '/^nameserver[[:space:]]+/ { print "    " $2 }' /etc/resolv.conf || true
+    fi
+
     {
-        echo "========== 网络基本信息 =========="
-        echo "IPv4: $public_ip"
-        echo "IPv6: $public_ip6"
-        [ -n "$country" ] && echo "位置: $country - $city"
-        [ -n "$isp" ] && echo "ISP: $isp"
+        echo "[网络基本信息]"
+        echo "  IPv4: ${public_ip:-未检测到}"
+        echo "  IPv6: ${public_ip6:-未检测到}"
+        echo "  位置: ${country} - ${city}"
+        echo "  ISP: ${isp}"
         echo ""
     } >> "$REPORT_FILE"
 }
 
-# 延迟测试
 latency_test() {
-    print_msg "$BLUE" "\n========== 延迟测试 =========="
-    
-    local results=()
-    
-    for key in "${!PING_TARGETS[@]}"; do
-        IFS=':' read -r target name <<< "${PING_TARGETS[$key]}"
-        
-        # 执行ping测试
-        local ping_result=$(ping -c $PING_COUNT -W $PING_TIMEOUT "$target" 2>&1)
-        
-        if echo "$ping_result" | grep -q "min/avg/max"; then
-            local stats=$(echo "$ping_result" | grep "min/avg/max" | awk -F'=' '{print $2}')
-            local loss=$(echo "$ping_result" | grep -oP '\d+(?=% packet loss)')
-            
-            IFS='/' read -r min avg max mdev <<< "$stats"
-            
-            echo -e "${GREEN}$name ($target):${NC}"
-            echo -e "  延迟: 最小=${min}ms 平均=${avg}ms 最大=${max}ms"
-            echo -e "  丢包率: ${loss}%"
-            
-            # 评估延迟质量
-            local quality="未知"
-            local avg_num=$(echo "$avg" | cut -d'.' -f1)
-            if [ "$loss" -eq 0 ] && [ "$avg_num" -lt 50 ]; then
+    print_title "延迟与丢包测试"
+
+    if ! command -v ping >/dev/null 2>&1; then
+        print_warn "未安装 ping，已跳过延迟测试"
+        return 0
+    fi
+
+    local -a results=()
+    local entry="" target="" name="" ping_result="" stats="" loss="" loss_int=""
+    local min="" avg="" max="" avg_int="" quality=""
+
+    for entry in "${PING_TARGETS[@]}"; do
+        IFS='|' read -r target name <<< "$entry"
+        ping_result=$(ping -c "${PING_COUNT}" -W "${PING_TIMEOUT}" "$target" 2>&1 || true)
+        stats=$(printf '%s\n' "$ping_result" | awk -F'=' '/min\/avg\/max/ { gsub(/^[[:space:]]+|[[:space:]]+ms.*/, "", $2); print $2; exit }')
+        loss=$(printf '%s\n' "$ping_result" | sed -n 's/.* \([0-9][0-9.]*\)% packet loss.*/\1/p' | head -n 1)
+        loss="${loss:-100}"
+        loss_int="${loss%%.*}"
+        loss_int="${loss_int:-100}"
+
+        LOSS_SUM=$(awk -v s="$LOSS_SUM" -v v="$loss" 'BEGIN { printf "%.4f", s + v }')
+        LOSS_COUNT=$((LOSS_COUNT + 1))
+
+        if [ -n "$stats" ]; then
+            IFS='/' read -r min avg max _ <<< "$stats"
+            avg_int="${avg%%.*}"
+            avg_int="${avg_int:-999}"
+
+            LATENCY_SUM=$(awk -v s="$LATENCY_SUM" -v v="$avg" 'BEGIN { printf "%.4f", s + v }')
+            LATENCY_COUNT=$((LATENCY_COUNT + 1))
+
+            if [ "$loss_int" -eq 0 ] && [ "$avg_int" -lt 50 ]; then
                 quality="${GREEN}优秀${NC}"
-            elif [ "$loss" -lt 5 ] && [ "$avg_num" -lt 100 ]; then
+            elif [ "$loss_int" -lt 5 ] && [ "$avg_int" -lt 100 ]; then
                 quality="${YELLOW}良好${NC}"
-            elif [ "$loss" -lt 10 ] && [ "$avg_num" -lt 200 ]; then
+            elif [ "$loss_int" -lt 10 ] && [ "$avg_int" -lt 200 ]; then
                 quality="${YELLOW}一般${NC}"
             else
                 quality="${RED}较差${NC}"
             fi
-            
-            echo -e "  质量评估: $quality"
-            echo ""
-            
-            # 保存结果
-            results+=("$name:$avg:$loss")
-            
+
+            printf "  %-16s (%-12s) | 平均: ${CYAN}%-8s${NC} | 丢包: %-5s | %b\n" \
+                "$name" "$target" "${avg}ms" "${loss}%" "$quality"
+            results+=("${name}|${avg}ms|${loss}%")
+
             {
-                echo "$name ($target):"
-                echo "  延迟: min=$min avg=$avg max=$max"
-                echo "  丢包: $loss%"
-                echo ""
+                echo "${name} (${target}): min=${min}ms avg=${avg}ms max=${max}ms loss=${loss}%"
             } >> "$REPORT_FILE"
         else
-            echo -e "${RED}$name ($target): 无法连接${NC}"
-            results+=("$name:999:100")
+            printf "  %-16s (%-12s) | ${RED}无法连接 (丢包 100%%)${NC}\n" "$name" "$target"
+            results+=("${name}|超时|100%")
+            echo "${name} (${target}): 无法连接 (loss=100%)" >> "$REPORT_FILE"
         fi
     done
-    
-    # 生成延迟总结
-    echo -e "${CYAN}延迟测试总结:${NC}"
-    printf "%-20s %-15s %-10s\n" "目标" "平均延迟" "丢包率"
-    printf "%-20s %-15s %-10s\n" "----" "--------" "------"
-    
-    for result in "${results[@]}"; do
-        IFS=':' read -r name avg loss <<< "$result"
-        printf "%-20s %-15s %-10s\n" "$name" "${avg}ms" "${loss}%"
-    done
+
+    echo "" >> "$REPORT_FILE"
 }
 
-# MTU探测
 mtu_discovery() {
-    print_msg "$BLUE" "\n========== MTU探测 =========="
-    
+    print_title "MTU 路径探测"
+
+    if ! command -v ping >/dev/null 2>&1; then
+        print_warn "未安装 ping，已跳过 MTU 探测"
+        return 0
+    fi
+
     local target="8.8.8.8"
-    local max_mtu=1500
-    local min_mtu=500
-    local current_mtu=$max_mtu
-    local optimal_mtu=0
-    
-    print_msg "$CYAN" "探测到 $target 的最佳MTU..."
-    
+    if ! ping -c 1 -W 2 -M do -s 500 "$target" >/dev/null 2>&1; then
+        print_warn "当前环境 ping 不支持 DF(-M do) 或 ICMP 受限，已跳过 MTU 探测"
+        echo "[MTU 探测] 跳过" >> "$REPORT_FILE"
+        return 0
+    fi
+
+    local max_mtu=1500 min_mtu=528 current_mtu=1500 optimal_mtu=528
     while [ $((max_mtu - min_mtu)) -gt 1 ]; do
-        if ping -c 1 -W 2 -M do -s $((current_mtu - 28)) "$target" &>/dev/null; then
-            min_mtu=$current_mtu
-            optimal_mtu=$current_mtu
+        if ping -c 1 -W 2 -M do -s $((current_mtu - 28)) "$target" >/dev/null 2>&1; then
+            min_mtu="$current_mtu"
+            optimal_mtu="$current_mtu"
         else
-            max_mtu=$current_mtu
+            max_mtu="$current_mtu"
         fi
         current_mtu=$(((max_mtu + min_mtu) / 2))
     done
-    
-    echo -e "${GREEN}最佳MTU: $optimal_mtu${NC}"
-    echo "最佳MTU: $optimal_mtu" >> "$REPORT_FILE"
-    
-    # 检查巨型帧支持
-    if ping -c 1 -W 2 -M do -s 8972 "$target" &>/dev/null; then
-        echo -e "${GREEN}支持巨型帧 (Jumbo Frames)${NC}"
-        echo "巨型帧: 支持" >> "$REPORT_FILE"
-    else
-        echo -e "${YELLOW}不支持巨型帧${NC}"
-        echo "巨型帧: 不支持" >> "$REPORT_FILE"
-    fi
+
+    echo -e "  ${GREEN}最佳 MTU:${NC} ${optimal_mtu}"
+    echo "[MTU 探测] 最佳 MTU: ${optimal_mtu}" >> "$REPORT_FILE"
 }
 
-# 端口扫描
 port_scan() {
-    print_msg "$BLUE" "\n========== 端口扫描 =========="
-    
-    # 扫描本地监听端口
-    echo -e "${CYAN}本地监听端口:${NC}"
-    local listening_ports=$(ss -tlnp 2>/dev/null | awk 'NR>1 {print $4}' | grep -oE '[0-9]+$' | sort -nu)
-    
-    for port in $listening_ports; do
-        local service=""
-        for key in "${!COMMON_PORTS[@]}"; do
-            IFS=':' read -r p s <<< "${COMMON_PORTS[$key]}"
-            if [ "$p" = "$port" ]; then
-                service=" ($s)"
-                break
-            fi
+    print_title "本地端口与防火墙状态"
+
+    if command -v ss >/dev/null 2>&1; then
+        echo -e "  ${CYAN}本地 TCP 监听端口:${NC}"
+        local listening_ports=""
+        listening_ports=$(ss -tln 2>/dev/null | awk 'NR>1 { n=split($4,a,":"); if (a[n] ~ /^[0-9]+$/) print a[n] }' | sort -nu || true)
+        local port="" entry="" p="" s="" service=""
+        for port in $listening_ports; do
+            service=""
+            for entry in "${COMMON_PORTS[@]}"; do
+                IFS='|' read -r p s <<< "$entry"
+                if [ "$p" = "$port" ]; then
+                    service=" (${s})"
+                    break
+                fi
+            done
+            echo "    ${port}${service}"
         done
-        echo "  $port$service"
-    done
-    
-    # 端口可达性测试
+    else
+        print_warn "未安装 ss，跳过本地监听端口扫描"
+    fi
+
     if [ "$PORT_SCAN" = true ]; then
-        echo -e "\n${CYAN}常用端口可达性测试:${NC}"
-        
-        local test_host=${1:-"scanme.nmap.org"}
-        
-        for key in "${!COMMON_PORTS[@]}"; do
-            IFS=':' read -r port service <<< "${COMMON_PORTS[$key]}"
-            
-            if timeout $PORT_TIMEOUT bash -c "echo >/dev/tcp/$test_host/$port" 2>/dev/null; then
-                echo -e "  ${GREEN}✓${NC} $service (端口 $port): 开放"
+        local test_host="${1:-scanme.nmap.org}"
+        echo -e "\n  ${CYAN}出站端口可达性测试 (${test_host}):${NC}"
+        local entry="" port="" service=""
+        for entry in "80|HTTP" "443|HTTPS" "22|SSH" "53|DNS"; do
+            IFS='|' read -r port service <<< "$entry"
+            if timeout "${PORT_TIMEOUT}" bash -c "echo >/dev/tcp/${test_host}/${port}" 2>/dev/null; then
+                echo -e "    ${GREEN}✓${NC} ${service} (${port}): 可达"
             else
-                echo -e "  ${RED}✗${NC} $service (端口 $port): 关闭"
+                echo -e "    ${RED}✗${NC} ${service} (${port}): 不可达"
             fi
         done
     fi
-    
-    # 防火墙规则检查
-    echo -e "\n${CYAN}防火墙状态:${NC}"
-    if command -v ufw &> /dev/null && ufw status &> /dev/null; then
-        local ufw_status=$(ufw status | head -1)
-        echo "  UFW: $ufw_status"
-    elif command -v firewall-cmd &> /dev/null; then
-        local firewalld_status=$(firewall-cmd --state 2>/dev/null || echo "未运行")
-        echo "  Firewalld: $firewalld_status"
-    elif command -v iptables &> /dev/null; then
-        local iptables_rules=$(iptables -L -n 2>/dev/null | wc -l)
-        echo "  iptables: $iptables_rules 条规则"
+
+    echo -e "\n  ${CYAN}防火墙状态:${NC}"
+    if command -v ufw >/dev/null 2>&1; then
+        echo "    UFW: $(ufw status 2>/dev/null | head -n 1 || echo 未知)"
+    elif command -v firewall-cmd >/dev/null 2>&1; then
+        echo "    Firewalld: $(firewall-cmd --state 2>/dev/null || echo 未运行)"
+    elif command -v iptables >/dev/null 2>&1; then
+        local rules=""
+        rules=$(iptables -L -n 2>/dev/null | wc -l | tr -d ' ' || echo 0)
+        echo "    iptables: ${rules} 行规则"
     else
-        echo "  未检测到防火墙"
+        echo "    未检测到常见防火墙工具"
     fi
 }
 
-# DNS解析测试
 dns_test() {
-    print_msg "$BLUE" "\n========== DNS解析测试 =========="
-    
-    local test_domains=(
-        "google.com"
-        "baidu.com"
-        "cloudflare.com"
-        "github.com"
-        "amazon.com"
-    )
-    
-    local dns_servers=(
-        "8.8.8.8:谷歌DNS"
-        "1.1.1.1:Cloudflare"
-        "223.5.5.5:阿里DNS"
-        "119.29.29.29:腾讯DNS"
-    )
-    
-    echo -e "${CYAN}DNS响应时间测试:${NC}"
-    
-    for dns_info in "${dns_servers[@]}"; do
-        IFS=':' read -r dns name <<< "$dns_info"
-        echo -e "\n${GREEN}$name ($dns):${NC}"
-        
-        local total_time=0
-        local success=0
-        
+    print_title "DNS 解析响应测试"
+
+    if ! command -v dig >/dev/null 2>&1; then
+        print_warn "未安装 dig，已跳过 DNS 解析测试"
+        return 0
+    fi
+
+    local -a test_domains=("google.com" "baidu.com" "cloudflare.com" "github.com")
+    local -a dns_servers=("8.8.8.8|Google DNS" "1.1.1.1|Cloudflare" "223.5.5.5|阿里 DNS" "119.29.29.29|腾讯 DNSPod")
+    local entry="" dns="" name="" domain="" dig_out="" qms=""
+
+    for entry in "${dns_servers[@]}"; do
+        IFS='|' read -r dns name <<< "$entry"
+        echo -e "  ${GREEN}${name} (${dns}):${NC}"
+        local total_ms=0 success=0
+
         for domain in "${test_domains[@]}"; do
-            local start_time=$(date +%s.%N)
-            
-            if dig @"$dns" "$domain" +short +time=2 +tries=1 &>/dev/null; then
-                local end_time=$(date +%s.%N)
-                local query_time=$(echo "scale=2; ($end_time - $start_time) * 1000" | bc)
-                printf "  %-20s: %6.2f ms\n" "$domain" "$query_time"
-                total_time=$(echo "scale=2; $total_time + $query_time" | bc)
-                ((success++))
+            dig_out=$(dig @"$dns" "$domain" +stats +time=2 +tries=1 2>/dev/null || true)
+            qms=$(printf '%s\n' "$dig_out" | awk '/;; Query time:/ { print $4; exit }')
+            if [ -n "$qms" ] && [[ "$qms" =~ ^[0-9]+$ ]]; then
+                printf "    %-18s: %4s ms\n" "$domain" "$qms"
+                total_ms=$((total_ms + qms))
+                success=$((success + 1))
             else
-                printf "  %-20s: %s\n" "$domain" "失败"
+                printf "    %-18s: %s\n" "$domain" "失败"
             fi
         done
-        
-        if [ $success -gt 0 ]; then
-            local avg_time=$(echo "scale=2; $total_time / $success" | bc)
-            echo -e "  平均响应时间: ${avg_time} ms"
+
+        if [ "$success" -gt 0 ]; then
+            local avg_ms=""
+            avg_ms=$(awk -v t="$total_ms" -v n="$success" 'BEGIN { printf "%.1f", t / n }')
+            echo -e "    平均响应: ${CYAN}${avg_ms} ms${NC} (${success}/${#test_domains[@]})"
+            echo "DNS ${name} (${dns}): avg=${avg_ms}ms (${success}/${#test_domains[@]})" >> "$REPORT_FILE"
         fi
     done
-    
-    # DNS劫持检测
-    echo -e "\n${CYAN}DNS劫持检测:${NC}"
-    
-    # 检测已知的DNS污染域名
-    local test_result=$(dig @8.8.8.8 facebook.com +short 2>/dev/null)
-    if [ -n "$test_result" ]; then
-        # 检查是否返回了虚假IP
-        if echo "$test_result" | grep -qE "(127\.0\.0\.1|0\.0\.0\.0|1\.1\.1\.1)"; then
-            echo -e "${RED}检测到可能的DNS劫持${NC}"
-        else
-            echo -e "${GREEN}未检测到DNS劫持${NC}"
-        fi
-    fi
 }
 
-# TCP/UDP连通性测试
 connectivity_test() {
-    print_msg "$BLUE" "\n========== 连通性测试 =========="
-    
-    # TCP连通性测试
-    echo -e "${CYAN}TCP连通性测试:${NC}"
-    
-    local tcp_targets=(
-        "google.com:80:HTTP"
-        "google.com:443:HTTPS"
-        "1.1.1.1:53:DNS"
-        "github.com:22:SSH"
+    print_title "TCP / UDP 连通性测试"
+
+    local -a tcp_targets=(
+        "google.com|80|HTTP"
+        "google.com|443|HTTPS"
+        "1.1.1.1|53|DNS"
+        "github.com|443|GitHub HTTPS"
     )
-    
-    for target_info in "${tcp_targets[@]}"; do
-        IFS=':' read -r host port service <<< "$target_info"
-        
-        if timeout 3 bash -c "echo >/dev/tcp/$host/$port" 2>/dev/null; then
-            echo -e "  ${GREEN}✓${NC} $service ($host:$port)"
+
+    local entry="" host="" port="" service=""
+    for entry in "${tcp_targets[@]}"; do
+        IFS='|' read -r host port service <<< "$entry"
+        if timeout 3 bash -c "echo >/dev/tcp/${host}/${port}" 2>/dev/null; then
+            echo -e "  ${GREEN}✓${NC} TCP ${service} (${host}:${port})"
         else
-            echo -e "  ${RED}✗${NC} $service ($host:$port)"
+            echo -e "  ${RED}✗${NC} TCP ${service} (${host}:${port})"
         fi
     done
-    
-    # UDP连通性测试
-    echo -e "\n${CYAN}UDP连通性测试:${NC}"
-    
-    # DNS查询测试UDP 53端口
-    if timeout 3 dig @8.8.8.8 google.com +short &>/dev/null; then
-        echo -e "  ${GREEN}✓${NC} DNS UDP (8.8.8.8:53)"
-    else
-        echo -e "  ${RED}✗${NC} DNS UDP (8.8.8.8:53)"
-    fi
-    
-    # NTP测试UDP 123端口
-    if command -v ntpdate &> /dev/null; then
-        if timeout 3 ntpdate -q pool.ntp.org &>/dev/null; then
-            echo -e "  ${GREEN}✓${NC} NTP UDP (pool.ntp.org:123)"
+
+    if command -v dig >/dev/null 2>&1; then
+        if timeout 3 dig @8.8.8.8 google.com +short >/dev/null 2>&1; then
+            echo -e "  ${GREEN}✓${NC} UDP DNS (8.8.8.8:53)"
         else
-            echo -e "  ${RED}✗${NC} NTP UDP (pool.ntp.org:123)"
+            echo -e "  ${RED}✗${NC} UDP DNS (8.8.8.8:53)"
         fi
     fi
 }
 
-# 路由路径质量分析
 route_quality_test() {
-    print_msg "$BLUE" "\n========== 路由质量分析 =========="
-    
-    local targets=(
-        "8.8.8.8:谷歌DNS"
-        "1.1.1.1:Cloudflare"
-        "223.5.5.5:阿里云"
-    )
-    
-    if ! command -v mtr &> /dev/null; then
-        print_msg "$YELLOW" "未安装mtr，跳过路由质量分析"
-        return
+    print_title "路由质量分析 (MTR)"
+
+    if ! command -v mtr >/dev/null 2>&1; then
+        print_warn "未安装 mtr，已跳过路由质量分析"
+        return 0
     fi
-    
-    for target_info in "${targets[@]}"; do
-        IFS=':' read -r ip name <<< "$target_info"
-        
-        echo -e "${CYAN}到 $name ($ip) 的路由质量:${NC}"
-        
-        # 使用mtr进行测试
-        local mtr_result=$(mtr -r -c $MTR_COUNT -n "$ip" 2>/dev/null)
-        
-        # 分析结果
-        local hop_count=$(echo "$mtr_result" | grep -c "^[[:space:]]*[0-9]")
-        local high_loss_hops=$(echo "$mtr_result" | awk '$3 > 5 {print $2 " (丢包:" $3 "%)"}')
-        local high_latency_hops=$(echo "$mtr_result" | awk '$5 > 200 {print $2 " (延迟:" $5 "ms)"}')
-        
-        echo "  总跳数: $hop_count"
-        
-        if [ -n "$high_loss_hops" ]; then
-            echo -e "  ${YELLOW}高丢包节点:${NC}"
-            echo "$high_loss_hops" | sed 's/^/    /'
-        fi
-        
-        if [ -n "$high_latency_hops" ]; then
-            echo -e "  ${YELLOW}高延迟节点:${NC}"
-            echo "$high_latency_hops" | sed 's/^/    /'
-        fi
-        
-        echo ""
-        
-        # 保存到报告
+
+    local -a targets=("8.8.8.8|Google DNS" "1.1.1.1|Cloudflare" "223.5.5.5|阿里 DNS")
+    local entry="" ip="" name="" mtr_result="" hop_count=""
+
+    for entry in "${targets[@]}"; do
+        IFS='|' read -r ip name <<< "$entry"
+        echo -e "  ${CYAN}到 ${name} (${ip}) 的路由:${NC}"
+        mtr_result=$(mtr -r -c "${MTR_COUNT}" -n "$ip" 2>/dev/null || true)
+        hop_count=$(printf '%s\n' "$mtr_result" | grep -c "^[[:space:]]*[0-9]" || true)
+        echo "    总跳数: ${hop_count:-0}"
         {
-            echo "路由到 $name ($ip):"
+            echo "路由到 ${name} (${ip}):"
             echo "$mtr_result"
             echo ""
         } >> "$REPORT_FILE"
     done
 }
 
-# 网络性能评分
 calculate_network_score() {
-    print_msg "$BLUE" "\n========== 网络质量评分 =========="
-    
+    print_title "综合网络质量评分"
+
     local score=100
     local deductions=""
-    
-    # 分析延迟
-    local avg_latency=$(grep "平均延迟" "$REPORT_FILE" 2>/dev/null | awk -F'=' '{sum+=$3; count++} END {if(count>0) print sum/count; else print 999}')
-    if (( $(echo "$avg_latency > 200" | bc -l) )); then
-        score=$((score - 20))
-        deductions+="\n  - 高延迟 (-20分)"
-    elif (( $(echo "$avg_latency > 100" | bc -l) )); then
-        score=$((score - 10))
-        deductions+="\n  - 中等延迟 (-10分)"
+    local avg_latency="0"
+    local avg_loss="0"
+
+    if [ "$LATENCY_COUNT" -gt 0 ]; then
+        avg_latency=$(awk -v s="$LATENCY_SUM" -v n="$LATENCY_COUNT" 'BEGIN { printf "%.2f", s / n }')
+        if awk -v a="$avg_latency" 'BEGIN { exit !(a > 200) }'; then
+            score=$((score - 20))
+            deductions+="\n  - 平均延迟偏高 (${avg_latency}ms, -20分)"
+        elif awk -v a="$avg_latency" 'BEGIN { exit !(a > 100) }'; then
+            score=$((score - 10))
+            deductions+="\n  - 中等延迟 (${avg_latency}ms, -10分)"
+        fi
+    elif [ "$LOSS_COUNT" -gt 0 ]; then
+        score=$((score - 40))
+        deductions+="\n  - 全部 Ping 目标不可达 (-40分)"
     fi
-    
-    # 分析丢包
-    local avg_loss=$(grep "丢包:" "$REPORT_FILE" 2>/dev/null | awk -F':' '{sum+=$2; count++} END {if(count>0) print sum/count; else print 0}' | cut -d'%' -f1)
-    if (( $(echo "$avg_loss > 5" | bc -l) )); then
-        score=$((score - 25))
-        deductions+="\n  - 严重丢包 (-25分)"
-    elif (( $(echo "$avg_loss > 1" | bc -l) )); then
-        score=$((score - 10))
-        deductions+="\n  - 轻微丢包 (-10分)"
+
+    if [ "$LOSS_COUNT" -gt 0 ]; then
+        avg_loss=$(awk -v s="$LOSS_SUM" -v n="$LOSS_COUNT" 'BEGIN { printf "%.2f", s / n }')
+        if awk -v l="$avg_loss" 'BEGIN { exit !(l > 5) }'; then
+            score=$((score - 25))
+            deductions+="\n  - 丢包率偏高 (${avg_loss}%, -25分)"
+        elif awk -v l="$avg_loss" 'BEGIN { exit !(l > 1) }'; then
+            score=$((score - 10))
+            deductions+="\n  - 轻微丢包 (${avg_loss}%, -10分)"
+        fi
     fi
-    
-    # 显示评分
-    echo -e "${CYAN}综合网络质量评分: ${score}/100${NC}"
-    
+
+    [ "$score" -lt 0 ] && score=0
+
+    local grade="较差" grade_color="$RED"
+    if [ "$score" -ge 90 ]; then
+        grade="优秀"; grade_color="$GREEN"
+    elif [ "$score" -ge 75 ]; then
+        grade="良好"; grade_color="$GREEN"
+    elif [ "$score" -ge 60 ]; then
+        grade="一般"; grade_color="$YELLOW"
+    fi
+
+    echo -e "  ${CYAN}综合评分:${NC} ${score}/100 | ${CYAN}等级:${NC} ${grade_color}${grade}${NC}"
+    if [ "$LATENCY_COUNT" -gt 0 ]; then
+        echo -e "  平均延迟: ${CYAN}${avg_latency} ms${NC} | 平均丢包: ${CYAN}${avg_loss}%${NC}"
+    fi
     if [ -n "$deductions" ]; then
-        echo -e "\n扣分项:$deductions"
+        echo -e "\n  扣分项:${deductions}"
     fi
-    
-    # 评级
-    local grade=""
-    if [ $score -ge 90 ]; then
-        grade="${GREEN}优秀${NC} - 适合各类应用"
-    elif [ $score -ge 75 ]; then
-        grade="${GREEN}良好${NC} - 适合大部分应用"
-    elif [ $score -ge 60 ]; then
-        grade="${YELLOW}一般${NC} - 基本满足日常使用"
-    else
-        grade="${RED}较差${NC} - 可能影响使用体验"
-    fi
-    
-    echo -e "\n网络等级: $grade"
-    
-    # 保存评分
+
     {
         echo ""
-        echo "========== 网络质量评分 =========="
-        echo "综合评分: ${score}/100"
-        echo "网络等级: $(echo "$grade" | sed 's/\x1B\[[0-9;]*m//g')"
+        echo "[网络质量评分]"
+        echo "  综合评分: ${score}/100 (${grade})"
+        echo "  平均延迟: ${avg_latency} ms | 平均丢包: ${avg_loss}%"
+        echo "  详细日志: ${LOG_FILE}"
+        echo "=========================================="
     } >> "$REPORT_FILE"
+
+    print_success "测试报告已保存到: ${REPORT_FILE}"
 }
 
-# 生成测试报告
-generate_report() {
-    print_msg "$BLUE" "\n生成测试报告..."
-    
-    local summary_file="$REPORT_DIR/network_quality_summary_$(date +%Y%m%d_%H%M%S).txt"
-    
-    {
-        echo "=========================================="
-        echo "       VPS网络质量测试报告"
-        echo "=========================================="
-        echo "测试时间: $(date '+%Y-%m-%d %H:%M:%S')"
-        echo "主机名: $(hostname)"
-        echo ""
-        
-        cat "$REPORT_FILE"
-        
-        echo ""
-        echo "详细日志: $LOG_FILE"
-        echo "=========================================="
-    } | tee "$summary_file"
-    
-    print_msg "$GREEN" "\n测试报告已保存到: $summary_file"
-}
-
-# 基础测试
 basic_test() {
-    get_network_info
-    latency_test
-    dns_test
-    connectivity_test
+    reset_metrics
+    init_report_header
+    get_network_info || true
+    latency_test || true
+    dns_test || true
+    connectivity_test || true
 }
 
-# 完整测试
 full_test() {
-    get_network_info
-    latency_test
-    mtu_discovery
-    dns_test
-    connectivity_test
-    port_scan
-    route_quality_test
+    reset_metrics
+    init_report_header
+    get_network_info || true
+    latency_test || true
+    mtu_discovery || true
+    dns_test || true
+    connectivity_test || true
+    port_scan || true
+    route_quality_test || true
 }
 
-# 交互式菜单
+# ------------------------------------------------------------------------------
+# 3. 交互菜单与入口
+# ------------------------------------------------------------------------------
+
 interactive_menu() {
-    clear
-    echo -e "${PURPLE}╔════════════════════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${PURPLE}║                       VPS 综合网络质量测试工具 v1.0                        ║${NC}"
-    echo -e "${PURPLE}╚════════════════════════════════════════════════════════════════════════════╝${NC}"
-    echo ""
-    
-    echo -e "${CYAN}请选择测试类型:${NC}"
-    echo -e "${GREEN}1)${NC} 基础测试 (延迟/DNS/连通性)"
-    echo -e "${GREEN}2)${NC} 标准测试 (基础+MTU+端口)"
-    echo -e "${GREEN}3)${NC} 完整测试 (所有项目)"
-    echo -e "${GREEN}4)${NC} 延迟测试"
-    echo -e "${GREEN}5)${NC} DNS测试"
-    echo -e "${GREEN}6)${NC} 端口扫描"
-    echo -e "${GREEN}7)${NC} 路由质量分析"
-    echo -e "${GREEN}0)${NC} 退出"
-    echo ""
-    
-    read -p "请输入选项 [0-7]: " choice
-    
-    case $choice in
-        1)
-            BASIC_MODE=true
-            basic_test
-            calculate_network_score
-            generate_report
-            ;;
-        2)
-            basic_test
-            mtu_discovery
-            port_scan
-            calculate_network_score
-            generate_report
-            ;;
-        3)
-            FULL_MODE=true
-            PORT_SCAN=true
-            full_test
-            calculate_network_score
-            generate_report
-            ;;
-        4)
-            latency_test
-            ;;
-        5)
-            dns_test
-            ;;
-        6)
-            PORT_SCAN=true
-            port_scan
-            ;;
-        7)
-            route_quality_test
-            ;;
-        0)
-            print_msg "$YELLOW" "退出程序"
-            exit 0
-            ;;
-        *)
-            print_msg "$RED" "无效选项"
-            sleep 2
-            interactive_menu
-            ;;
-    esac
+    while true; do
+        clear_screen
+        print_header "VPS 综合网络质量测试工具 (v2.0.0)"
+        echo -e "${CYAN}请选择测试类型:${NC}"
+        print_menu_item "1" "基础测试" "网络信息 + 延迟/丢包 + DNS + 连通性"
+        print_menu_item "2" "标准测试" "基础测试 + MTU + 端口/防火墙"
+        print_menu_item "3" "完整测试" "全部检测项目 + MTR 路由分析"
+        print_menu_item "4" "延迟测试" "多目标 Ping 延迟与丢包"
+        print_menu_item "5" "DNS 测试" "主流公共 DNS 响应时间"
+        print_menu_item "6" "端口与防火墙" "本地监听端口与防火墙状态"
+        print_menu_item "7" "路由质量分析" "MTR 路径跳数统计"
+        print_menu_item "0" "退出" ""
+        echo ""
+
+        if ! read_menu_choice "请输入选项 [0-7]: "; then
+            return 0
+        fi
+        local choice="${MENU_CHOICE}"
+
+        case "$choice" in
+            1)
+                basic_test
+                calculate_network_score
+                pause_for_menu
+                ;;
+            2)
+                basic_test
+                mtu_discovery || true
+                port_scan || true
+                calculate_network_score
+                pause_for_menu
+                ;;
+            3)
+                PORT_SCAN=true
+                full_test
+                calculate_network_score
+                pause_for_menu
+                ;;
+            4)
+                reset_metrics
+                init_report_header
+                latency_test || true
+                calculate_network_score
+                pause_for_menu
+                ;;
+            5)
+                init_report_header
+                dns_test || true
+                pause_for_menu
+                ;;
+            6)
+                PORT_SCAN=true
+                init_report_header
+                port_scan || true
+                pause_for_menu
+                ;;
+            7)
+                init_report_header
+                route_quality_test || true
+                pause_for_menu
+                ;;
+            0)
+                return 0
+                ;;
+            *)
+                print_error "无效选项，请输入 0-7"
+                sleep 1
+                ;;
+        esac
+    done
 }
 
-# 显示帮助
 show_help() {
-    cat << EOF
+    cat <<EOF
 使用方法: $0 [选项]
 
 选项:
   --basic         基础测试模式
   --full          完整测试模式
-  --port          包含端口扫描
+  --port          包含出站端口测试
   --skip-install  不自动安装缺失依赖
   --help, -h      显示此帮助信息
 
 示例:
-  $0              # 交互式菜单
-  $0 --basic      # 运行基础测试
-  $0 --full       # 运行完整测试
-  $0 --basic --skip-install
-
-测试项目:
-  - 网络延迟和丢包率
-  - DNS解析性能
-  - TCP/UDP连通性
-  - MTU探测
-  - 端口扫描
-  - 路由质量分析
-
-注意:
-  - 部分测试需要root权限
-  - 完整测试可能需要几分钟
-  - 测试结果保存在 $REPORT_DIR
+  $0                          # 交互式菜单
+  $0 --basic --skip-install   # 非交互基础测试
+  $0 --full                   # 完整测试
 EOF
 }
 
-# 解析参数
 parse_arguments() {
-    while [[ $# -gt 0 ]]; do
-        case $1 in
+    while [ $# -gt 0 ]; do
+        case "$1" in
             --basic)
                 BASIC_MODE=true
                 shift
@@ -750,7 +711,7 @@ parse_arguments() {
                 exit 0
                 ;;
             *)
-                print_msg "$RED" "未知选项: $1"
+                print_error "未知选项: $1"
                 show_help
                 exit 1
                 ;;
@@ -758,36 +719,24 @@ parse_arguments() {
     done
 }
 
-# 主函数
 main() {
     parse_arguments "$@"
     create_directories
     check_dependencies
-    
-    # 开始测试
     log "开始网络质量测试"
-    
-    {
-        echo "========== VPS网络质量测试 =========="
-        echo "开始时间: $(date '+%Y-%m-%d %H:%M:%S')"
-        echo ""
-    } > "$REPORT_FILE"
-    
+
     if [ "$BASIC_MODE" = true ]; then
-        basic_test || true
-        calculate_network_score || true
-        generate_report || true
+        basic_test
+        calculate_network_score
     elif [ "$FULL_MODE" = true ]; then
-        full_test || true
-        calculate_network_score || true
-        generate_report || true
+        full_test
+        calculate_network_score
     else
-        interactive_menu || true
+        interactive_menu
     fi
 
-    print_msg "$GREEN" "\n网络质量测试完成！"
+    print_success "网络质量测试完成！"
     return 0
 }
 
-# 运行主函数
 main "$@"

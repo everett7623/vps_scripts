@@ -185,19 +185,19 @@ detect_system() {
     # 检查系统兼容性
     case $OS in
         ubuntu)
-            if [[ "$VER" != "20.04" ]] && [[ "$VER" != "22.04" ]]; then
-                log "${YELLOW}警告: 推荐使用 Ubuntu 20.04 或 22.04${NC}"
+            if [[ "$VER" != "22.04" ]] && [[ "$VER" != "24.04" ]]; then
+                log "${YELLOW}警告: 推荐使用 Ubuntu 22.04 或 24.04${NC}"
             fi
             ;;
         debian)
-            if [[ "$VER_MAJOR" -lt 10 ]]; then
-                log "${RED}错误: 需要 Debian 10 或更高版本${NC}"
+            if [[ "$VER_MAJOR" -lt 11 ]]; then
+                log "${RED}错误: 需要 Debian 11 或更高版本（推荐 Debian 12+）${NC}"
                 exit 1
             fi
             ;;
         centos|rhel|rocky|almalinux)
-            if [[ "$VER_MAJOR" -lt 7 ]]; then
-                log "${RED}错误: 需要 CentOS/RHEL 7 或更高版本${NC}"
+            if [[ "$VER_MAJOR" -lt 8 ]]; then
+                log "${RED}错误: 需要 AlmaLinux/Rocky/RHEL 8 或更高版本${NC}"
                 exit 1
             fi
             ;;

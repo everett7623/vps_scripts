@@ -367,7 +367,7 @@ install_docker() {
     local compose_version=""
     local compose_arch=""
     local compose_temp=""
-    compose_version=$(curl -fsSL https://api.github.com/repos/docker/compose/releases/latest | grep -Po '"tag_name": "\K.*?(?=")' || true)
+    compose_version=$(curl -fsSL https://api.github.com/repos/docker/compose/releases/latest 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)
     case "$(uname -m)" in
         x86_64) compose_arch="x86_64" ;;
         aarch64|arm64) compose_arch="aarch64" ;;

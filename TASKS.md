@@ -249,6 +249,14 @@
 - [x] LDNMP Docker Compose ELF magic guard; Beszel hub URL pin in upgrade-hardening
 - [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, and TASKS at `1.1.23`
 
+## 1.1.36 release
+
+- [x] Eliminate all 9 `set -e` zero-based `((var++))` crash traps across `jenkins.sh`, `aapanel.sh`, `wordpress.sh`, `ip_quality_test.sh`, `network_quality_test.sh`, and `cpu_benchmark.sh`
+- [x] Overhaul `ip_quality_test.sh`, `network_quality_test.sh`, and `backhaul_route_test.sh` (multi-source HTTPS GeoIP, structured scoring, array-based traceroute, EOF-safe `neon-shell` menus)
+- [x] Harden all 4 `performance_test` scripts plus `ldnmp.sh` and `nodejs.sh` for Alpine/BusyBox portability (zero `grep -P`, zero `date +%s.%N`, POSIX `sed`/`awk`, EOF-safe loops)
+- [x] Add repo-wide static guards (`((var++))`, `grep -P`, `date +%s.%N`) and behavioral mocked tests covering all 5 `network_test` and 4 `performance_test` scripts
+- [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, TASKS, and `code_review.md` at `1.1.36`
+
 ## 1.1.35 release
 
 - [x] Overhaul `scripts/network_test/bandwidth_test.sh`: non-interactive Speedtest EULA flags & Python CLI guard, multi-source HTTPS GeoIP fallback, deterministic 5-node quick test, CDN `|` delimiter & live endpoints, POSIX `sed`/`awk` extraction, zero-Mbps summary guard, single-header EOF-safe `neon-shell` menu

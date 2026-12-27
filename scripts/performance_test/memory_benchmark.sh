@@ -100,7 +100,7 @@ print_msg() {
 
 # 检查依赖
 check_dependencies() {
-    local deps=("sysbench" "stress-ng" "bc" "gcc" "make")
+    local deps=("sysbench" "stress-ng" "gcc" "make")
     local missing=()
     
     for dep in "${deps[@]}"; do
@@ -141,32 +141,43 @@ check_dependencies() {
     fi
 }
 
+clear_screen() {
+    if [ -t 1 ] && command -v clear >/dev/null 2>&1; then
+        clear || true
+    fi
+}
+
 # 获取内存信息
 get_memory_info() {
     print_msg "$BLUE" "========== 内存基本信息 =========="
-    
+
     # 内存大小
-    local mem_total=$(free -b | awk '/^Mem:/ {print $2}')
-    local mem_free=$(free -b | awk '/^Mem:/ {print $4}')
-    local mem_available=$(free -b | awk '/^Mem:/ {print $7}')
-    local mem_used=$((mem_total - mem_available))
-    
+    local mem_total mem_free mem_available mem_used
+    mem_total=$(free -b | awk '/^Mem:/ {print $2}')
+    mem_free=$(free -b | awk '/^Mem:/ {print $4}')
+    mem_available=$(free -b | awk '/^Mem:/ {print $7}')
+    mem_available="${mem_available:-$mem_free}"
+    mem_used=$((mem_total - mem_available))
+
     # 转换为人类可读格式
-    local total_gb=$(echo "scale=2; $mem_total / 1024 / 1024 / 1024" | bc)
-    local used_gb=$(echo "scale=2; $mem_used / 1024 / 1024 / 1024" | bc)
-    local available_gb=$(echo "scale=2; $mem_available / 1024 / 1024 / 1024" | bc)
-    
+    local total_gb used_gb available_gb
+    total_gb=$(awk -v v="$mem_total" 'BEGIN { printf "%.2f", v / 1024 / 1024 / 1024 }')
+    used_gb=$(awk -v v="$mem_used" 'BEGIN { printf "%.2f", v / 1024 / 1024 / 1024 }')
+    available_gb=$(awk -v v="$mem_available" 'BEGIN { printf "%.2f", v / 1024 / 1024 / 1024 }')
+
     echo -e "${CYAN}总内存:${NC} ${total_gb} GB"
     echo -e "${CYAN}已使用:${NC} ${used_gb} GB"
     echo -e "${CYAN}可用:${NC} ${available_gb} GB"
-    
+
     # Swap信息
-    local swap_total=$(free -b | awk '/^Swap:/ {print $2}')
-    local swap_used=$(free -b | awk '/^Swap:/ {print $3}')
-    
-    if [ "$swap_total" -gt 0 ]; then
-        local swap_gb=$(echo "scale=2; $swap_total / 1024 / 1024 / 1024" | bc)
-        local swap_used_gb=$(echo "scale=2; $swap_used / 1024 / 1024 / 1024" | bc)
+    local swap_total swap_used
+    swap_total=$(free -b | awk '/^Swap:/ {print $2}')
+    swap_used=$(free -b | awk '/^Swap:/ {print $3}')
+
+    if [ "${swap_total:-0}" -gt 0 ]; then
+        local swap_gb swap_used_gb
+        swap_gb=$(awk -v v="$swap_total" 'BEGIN { printf "%.2f", v / 1024 / 1024 / 1024 }')
+        swap_used_gb=$(awk -v v="$swap_used" 'BEGIN { printf "%.2f", v / 1024 / 1024 / 1024 }')
         echo -e "${CYAN}Swap:${NC} ${swap_gb} GB (已用: ${swap_used_gb} GB)"
     else
         echo -e "${CYAN}Swap:${NC} 未配置"
@@ -628,13 +639,14 @@ calculate_score() {
     print_msg "$BLUE" "\n========== 内存性能评分 =========="
     
     # 从报告中提取数据
-    local seq_read=$(grep "顺序读取:" "$REPORT_FILE" | head -1 | awk '{print $2}')
-    local seq_write=$(grep "顺序写入:" "$REPORT_FILE" | head -1 | awk '{print $2}')
-    
+    local seq_read seq_write
+    seq_read=$(grep "顺序读取:" "$REPORT_FILE" 2>/dev/null | head -n 1 | awk '{print $2}' || true)
+    seq_write=$(grep "顺序写入:" "$REPORT_FILE" 2>/dev/null | head -n 1 | awk '{print $2}' || true)
+
     # 简单评分（基于顺序读写速度）
     local avg_speed=0
     if [ -n "$seq_read" ] && [ -n "$seq_write" ]; then
-        avg_speed=$(echo "scale=0; ($seq_read + $seq_write) / 2" | bc)
+        avg_speed=$(awk -v r="$seq_read" -v w="$seq_write" 'BEGIN { printf "%.0f", (r + w) / 2 }')
     fi
     
     # 性能等级评估
@@ -739,98 +751,111 @@ full_test() {
 
 # 交互式菜单
 interactive_menu() {
-    clear
-    echo -e "${PURPLE}╔════════════════════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${PURPLE}║                       VPS 内存性能测试工具 v1.0                           ║${NC}"
-    echo -e "${PURPLE}╚════════════════════════════════════════════════════════════════════════════╝${NC}"
-    echo ""
-    
-    # 显示内存信息
-    local mem_info=$(free -h | awk '/^Mem:/ {print "总量: "$2" 已用: "$3" 可用: "$7}')
-    echo -e "${CYAN}$mem_info${NC}"
-    echo ""
-    
-    echo -e "${CYAN}请选择测试模式:${NC}"
-    echo -e "${GREEN}1)${NC} 快速测试 (Sysbench)"
-    echo -e "${GREEN}2)${NC} 标准测试 (推荐)"
-    echo -e "${GREEN}3)${NC} 完整测试 (所有项目)"
-    echo -e "${GREEN}4)${NC} 压力测试"
-    echo -e "${GREEN}5)${NC} 单项测试"
-    echo -e "${GREEN}0)${NC} 退出"
-    echo ""
-    
-    read -p "请输入选项 [0-5]: " choice
-    
-    case $choice in
-        1)
-            QUICK_MODE=true
-            quick_test
-            generate_report
-            ;;
-        2)
-            get_memory_info
-            sysbench_memory_test
-            stream_test
-            latency_test
-            calculate_score
-            generate_report
-            ;;
-        3)
-            FULL_MODE=true
-            full_test
-            generate_report
-            ;;
-        4)
-            STRESS_MODE=true
-            get_memory_info
-            memory_stress_test
-            generate_report
-            ;;
-        5)
-            single_test_menu
-            ;;
-        0)
-            print_msg "$YELLOW" "退出程序"
-            exit 0
-            ;;
-        *)
-            print_msg "$RED" "无效选项"
-            sleep 2
-            interactive_menu
-            ;;
-    esac
+    while true; do
+        clear_screen
+        echo -e "${PURPLE}╔════════════════════════════════════════════════════════════════════════════╗${NC}"
+        echo -e "${PURPLE}║                       VPS 内存性能测试工具 v1.0                           ║${NC}"
+        echo -e "${PURPLE}╚════════════════════════════════════════════════════════════════════════════╝${NC}"
+        echo ""
+
+        local mem_info
+        mem_info=$(free -h 2>/dev/null | awk '/^Mem:/ {print "总量: "$2" 已用: "$3" 可用: "$7}' || true)
+        echo -e "${CYAN}${mem_info:-内存信息不可用}${NC}"
+        echo ""
+
+        echo -e "${CYAN}请选择测试模式:${NC}"
+        echo -e "${GREEN}1)${NC} 快速测试 (Sysbench)"
+        echo -e "${GREEN}2)${NC} 标准测试 (推荐)"
+        echo -e "${GREEN}3)${NC} 完整测试 (所有项目)"
+        echo -e "${GREEN}4)${NC} 压力测试"
+        echo -e "${GREEN}5)${NC} 单项测试"
+        echo -e "${GREEN}0)${NC} 退出"
+        echo ""
+
+        local choice=""
+        if ! read -r -p "请输入选项 [0-5]: " choice; then
+            return 0
+        fi
+
+        case $choice in
+            1)
+                QUICK_MODE=true
+                quick_test
+                generate_report
+                return 0
+                ;;
+            2)
+                get_memory_info
+                sysbench_memory_test
+                stream_test
+                latency_test
+                calculate_score
+                generate_report
+                return 0
+                ;;
+            3)
+                FULL_MODE=true
+                full_test
+                generate_report
+                return 0
+                ;;
+            4)
+                STRESS_MODE=true
+                get_memory_info
+                memory_stress_test
+                generate_report
+                return 0
+                ;;
+            5)
+                single_test_menu
+                ;;
+            0)
+                print_msg "$YELLOW" "退出程序"
+                return 0
+                ;;
+            *)
+                print_msg "$RED" "无效选项"
+                sleep 1
+                ;;
+        esac
+    done
 }
 
 # 单项测试菜单
 single_test_menu() {
-    clear
-    echo -e "${CYAN}选择要进行的测试:${NC}"
-    echo -e "${GREEN}1)${NC} Sysbench内存测试"
-    echo -e "${GREEN}2)${NC} STREAM带宽测试"
-    echo -e "${GREEN}3)${NC} 内存延迟测试"
-    echo -e "${GREEN}4)${NC} 内存复制测试"
-    echo -e "${GREEN}5)${NC} 内存压力测试"
-    echo -e "${GREEN}0)${NC} 返回主菜单"
-    echo ""
-    
-    read -p "请输入选项 [0-5]: " test_choice
-    
-    case $test_choice in
-        1) sysbench_memory_test ;;
-        2) stream_test ;;
-        3) latency_test ;;
-        4) memcpy_test ;;
-        5) 
-            STRESS_MODE=true
-            memory_stress_test 
-            ;;
-        0) interactive_menu ;;
-        *)
-            print_msg "$RED" "无效选项"
-            sleep 2
-            single_test_menu
-            ;;
-    esac
+    while true; do
+        clear_screen
+        echo -e "${CYAN}选择要进行的测试:${NC}"
+        echo -e "${GREEN}1)${NC} Sysbench内存测试"
+        echo -e "${GREEN}2)${NC} STREAM带宽测试"
+        echo -e "${GREEN}3)${NC} 内存延迟测试"
+        echo -e "${GREEN}4)${NC} 内存复制测试"
+        echo -e "${GREEN}5)${NC} 内存压力测试"
+        echo -e "${GREEN}0)${NC} 返回主菜单"
+        echo ""
+
+        local test_choice=""
+        if ! read -r -p "请输入选项 [0-5]: " test_choice; then
+            return 0
+        fi
+
+        case $test_choice in
+            1) sysbench_memory_test; return 0 ;;
+            2) stream_test; return 0 ;;
+            3) latency_test; return 0 ;;
+            4) memcpy_test; return 0 ;;
+            5)
+                STRESS_MODE=true
+                memory_stress_test
+                return 0
+                ;;
+            0) return 0 ;;
+            *)
+                print_msg "$RED" "无效选项"
+                sleep 1
+                ;;
+        esac
+    done
 }
 
 # 显示帮助

@@ -86,6 +86,20 @@ cleanup() {
 TEMP_DIR=$(mktemp -d "/tmp/cpu_benchmark.XXXXXX") || { echo "Failed to create temp dir"; exit 1; }
 trap cleanup EXIT
 
+now_sec() {
+    if [ -r /proc/uptime ]; then
+        awk '{ print $1; exit }' /proc/uptime
+    else
+        date +%s
+    fi
+}
+
+clear_screen() {
+    if [ -t 1 ] && command -v clear >/dev/null 2>&1; then
+        clear || true
+    fi
+}
+
 # 日志记录
 log() {
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
@@ -101,7 +115,7 @@ print_msg() {
 
 # 检查并安装依赖
 check_dependencies() {
-    local deps=("sysbench" "bc" "stress-ng" "openssl" "gzip" "xz" "7z")
+    local deps=("sysbench" "stress-ng" "openssl" "gzip" "xz" "7z")
     local missing=()
     
     for dep in "${deps[@]}"; do
@@ -231,14 +245,15 @@ sysbench_cpu_test() {
     fi
     
     # 计算多核效率
+    local efficiency="0.00"
     if [ "$single_result" != "0" ] && [ "$multi_result" != "0" ]; then
-        local efficiency=$(echo "scale=2; ($multi_result / $single_result / $SYSBENCH_THREADS) * 100" | bc)
+        efficiency=$(awk -v m="$multi_result" -v s="$single_result" -v t="$SYSBENCH_THREADS" 'BEGIN { if (s > 0 && t > 0) printf "%.2f", (m / s / t) * 100; else print "0.00" }')
         echo -e "${CYAN}多核效率: ${efficiency}%${NC}"
-        
+
         # 评估多核效率
-        if (( $(echo "$efficiency > 90" | bc -l) )); then
+        if awk -v e="$efficiency" 'BEGIN { exit !((e + 0) > 90) }'; then
             echo -e "${GREEN}多核扩展性: 优秀${NC}"
-        elif (( $(echo "$efficiency > 70" | bc -l) )); then
+        elif awk -v e="$efficiency" 'BEGIN { exit !((e + 0) > 70) }'; then
             echo -e "${YELLOW}多核扩展性: 良好${NC}"
         else
             echo -e "${RED}多核扩展性: 较差${NC}"
@@ -310,28 +325,30 @@ compression_benchmark() {
         print_msg "$CYAN" "测试 $comp 压缩..."
         
         # 压缩测试
-        local start_time=$(date +%s.%N)
+        local start_time
+        start_time=$(now_sec)
         
         case $comp in
             gzip)
-                gzip -c "$TEMP_DIR/test_file" > "$TEMP_DIR/test.gz" 2>/dev/null
+                gzip -c "$TEMP_DIR/test_file" > "$TEMP_DIR/test.gz" 2>/dev/null || true
                 ;;
             bzip2)
-                bzip2 -c "$TEMP_DIR/test_file" > "$TEMP_DIR/test.bz2" 2>/dev/null
+                bzip2 -c "$TEMP_DIR/test_file" > "$TEMP_DIR/test.bz2" 2>/dev/null || true
                 ;;
             xz)
-                xz -c "$TEMP_DIR/test_file" > "$TEMP_DIR/test.xz" 2>/dev/null
+                xz -c "$TEMP_DIR/test_file" > "$TEMP_DIR/test.xz" 2>/dev/null || true
                 ;;
             7z)
-                7z a -bd "$TEMP_DIR/test.7z" "$TEMP_DIR/test_file" > /dev/null 2>&1
+                7z a -bd "$TEMP_DIR/test.7z" "$TEMP_DIR/test_file" > /dev/null 2>&1 || true
                 ;;
         esac
         
-        local end_time=$(date +%s.%N)
-        local compress_time=$(echo "$end_time - $start_time" | bc)
-        
+        local end_time compress_time compress_speed
+        end_time=$(now_sec)
+        compress_time=$(awk -v e="$end_time" -v s="$start_time" 'BEGIN { d = e - s; if (d <= 0.01) d = 0.01; printf "%.2f", d }')
+
         # 计算压缩速度
-        local compress_speed=$(echo "scale=2; 100 / $compress_time" | bc)
+        compress_speed=$(awk -v t="$compress_time" 'BEGIN { printf "%.2f", 100 / t }')
         
         echo -e "${GREEN}  $comp 压缩速度: ${compress_speed} MB/s${NC}"
         
@@ -384,10 +401,12 @@ EOF
     
     # 素数计算测试
     print_msg "$CYAN" "素数计算测试 (前10000个)..."
-    
-    local start_time=$(date +%s.%N)
+
+    local start_time end_time prime_time
+    start_time=$(now_sec)
     local prime_count=0
-    
+    local n=0 i=0 is_prime=true
+
     for ((n=2; prime_count<10000; n++)); do
         is_prime=true
         for ((i=2; i*i<=n; i++)); do
@@ -396,14 +415,14 @@ EOF
                 break
             fi
         done
-        if $is_prime; then
-            ((prime_count++))
+        if [ "$is_prime" = true ]; then
+            prime_count=$((prime_count + 1))
         fi
     done
-    
-    local end_time=$(date +%s.%N)
-    local prime_time=$(echo "$end_time - $start_time" | bc)
-    
+
+    end_time=$(now_sec)
+    prime_time=$(awk -v e="$end_time" -v s="$start_time" 'BEGIN { d = e - s; if (d < 0) d = 0; printf "%.2f", d }')
+
     echo -e "${GREEN}计算10000个素数耗时: ${prime_time} 秒${NC}"
     echo "素数计算: ${prime_time} 秒" >> "$REPORT_FILE"
 }
@@ -411,20 +430,25 @@ EOF
 # 浮点运算测试
 float_benchmark() {
     print_msg "$BLUE" "\n========== 浮点运算测试 =========="
-    
-    # 使用bc进行浮点运算测试
-    print_msg "$CYAN" "π值计算测试 (5000位)..."
-    
-    local start_time=$(date +%s.%N)
-    
-    # 计算π值（使用Machin公式）
-    echo "scale=5000; 4*a(1)" | bc -l > /dev/null 2>&1
-    
-    local end_time=$(date +%s.%N)
-    local pi_time=$(echo "$end_time - $start_time" | bc)
-    
-    echo -e "${GREEN}计算π(5000位)耗时: ${pi_time} 秒${NC}"
-    echo "π计算(5000位): ${pi_time} 秒" >> "$REPORT_FILE"
+
+    local start_time end_time pi_time
+    if command -v bc >/dev/null 2>&1; then
+        print_msg "$CYAN" "π值计算测试 (5000位)..."
+        start_time=$(now_sec)
+        echo "scale=5000; 4*a(1)" | bc -l > /dev/null 2>&1 || true
+        end_time=$(now_sec)
+        pi_time=$(awk -v e="$end_time" -v s="$start_time" 'BEGIN { d = e - s; if (d < 0) d = 0; printf "%.2f", d }')
+        echo -e "${GREEN}计算π(5000位)耗时: ${pi_time} 秒${NC}"
+        echo "π计算(5000位): ${pi_time} 秒" >> "$REPORT_FILE"
+    else
+        print_msg "$CYAN" "三角浮点迭代测试 (awk 500000 次)..."
+        start_time=$(now_sec)
+        awk 'BEGIN { s = 0; for (i = 1; i <= 500000; i++) s += atan2(1, i); if (s < 0) print s }' > /dev/null
+        end_time=$(now_sec)
+        pi_time=$(awk -v e="$end_time" -v s="$start_time" 'BEGIN { d = e - s; if (d < 0) d = 0; printf "%.2f", d }')
+        echo -e "${GREEN}浮点迭代耗时: ${pi_time} 秒${NC}"
+        echo "浮点迭代(awk): ${pi_time} 秒" >> "$REPORT_FILE"
+    fi
     
     # LINPACK测试（如果可用）
     if command -v stress-ng &> /dev/null; then
@@ -451,8 +475,8 @@ stress_test() {
     # 记录初始温度（如果可用）
     local temp_before=""
     if [ -f /sys/class/thermal/thermal_zone0/temp ]; then
-        temp_before=$(cat /sys/class/thermal/thermal_zone0/temp)
-        temp_before=$(echo "scale=1; $temp_before / 1000" | bc)
+        temp_before=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0)
+        temp_before=$(awk -v t="$temp_before" 'BEGIN { printf "%.1f", t / 1000 }')
         echo -e "${CYAN}测试前温度: ${temp_before}°C${NC}"
     fi
     
@@ -480,11 +504,12 @@ stress_test() {
     
     # 记录测试后温度
     if [ -f /sys/class/thermal/thermal_zone0/temp ]; then
-        local temp_after=$(cat /sys/class/thermal/thermal_zone0/temp)
-        temp_after=$(echo "scale=1; $temp_after / 1000" | bc)
+        local temp_after temp_rise
+        temp_after=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0)
+        temp_after=$(awk -v t="$temp_after" 'BEGIN { printf "%.1f", t / 1000 }')
         echo -e "${CYAN}测试后温度: ${temp_after}°C${NC}"
-        
-        local temp_rise=$(echo "$temp_after - $temp_before" | bc)
+
+        temp_rise=$(awk -v a="$temp_after" -v b="${temp_before:-0}" 'BEGIN { printf "%.1f", a - b }')
         echo -e "${CYAN}温度上升: ${temp_rise}°C${NC}"
         
         # 保存温度信息
@@ -506,21 +531,18 @@ calculate_score() {
     print_msg "$BLUE" "\n========== CPU性能评分 =========="
     
     # 基于sysbench结果评分
-    local single_score=$(grep "单核性能:" "$REPORT_FILE" | awk '{print $2}')
-    local multi_score=$(grep "多核性能:" "$REPORT_FILE" | awk '{print $2}')
-    
-    # 参考分数（基于常见VPS性能）
-    # 单核: 低端<500, 中端500-1000, 高端>1000
-    # 多核: 根据核心数调整
-    
+    local single_score multi_score
+    single_score=$(grep "单核性能:" "$REPORT_FILE" 2>/dev/null | awk '{print $2}' | head -n 1 || true)
+    multi_score=$(grep "多核性能:" "$REPORT_FILE" 2>/dev/null | awk '{print $2}' | head -n 1 || true)
+
     local performance_level=""
     local score_color=""
-    
+
     if [ -n "$single_score" ]; then
-        if (( $(echo "$single_score > 1000" | bc -l) )); then
+        if awk -v s="$single_score" 'BEGIN { exit !((s + 0) > 1000) }'; then
             performance_level="高性能"
             score_color=$GREEN
-        elif (( $(echo "$single_score > 500" | bc -l) )); then
+        elif awk -v s="$single_score" 'BEGIN { exit !((s + 0) > 500) }'; then
             performance_level="中等性能"
             score_color=$YELLOW
         else
@@ -606,96 +628,108 @@ full_test() {
 
 # 交互式菜单
 interactive_menu() {
-    clear
-    echo -e "${PURPLE}╔════════════════════════════════════════════════════════════════════════════╗${NC}"
-    echo -e "${PURPLE}║                         VPS CPU性能测试工具 v1.0                           ║${NC}"
-    echo -e "${PURPLE}╚════════════════════════════════════════════════════════════════════════════╝${NC}"
-    echo ""
-    
-    # 显示CPU简要信息
-    local cpu_model=$(grep -m1 "model name" /proc/cpuinfo | cut -d: -f2 | xargs)
-    local cpu_cores=$(nproc)
-    echo -e "${CYAN}CPU: $cpu_model (${cpu_cores}核)${NC}"
-    echo ""
-    
-    echo -e "${CYAN}请选择测试模式:${NC}"
-    echo -e "${GREEN}1)${NC} 快速测试 (仅基准测试)"
-    echo -e "${GREEN}2)${NC} 标准测试 (推荐)"
-    echo -e "${GREEN}3)${NC} 完整测试 (包含所有项目)"
-    echo -e "${GREEN}4)${NC} 压力测试 (5分钟高负载)"
-    echo -e "${GREEN}5)${NC} 单项测试"
-    echo -e "${GREEN}0)${NC} 退出"
-    echo ""
-    
-    read -p "请输入选项 [0-5]: " choice
-    
-    case $choice in
-        1)
-            QUICK_MODE=true
-            quick_test
-            generate_report
-            ;;
-        2)
-            get_cpu_info
-            sysbench_cpu_test
-            crypto_benchmark
-            compression_benchmark
-            calculate_score
-            generate_report
-            ;;
-        3)
-            FULL_MODE=true
-            full_test
-            generate_report
-            ;;
-        4)
-            STRESS_MODE=true
-            get_cpu_info
-            stress_test
-            generate_report
-            ;;
-        5)
-            single_test_menu
-            ;;
-        0)
-            print_msg "$YELLOW" "退出程序"
-            exit 0
-            ;;
-        *)
-            print_msg "$RED" "无效选项"
-            sleep 2
-            interactive_menu
-            ;;
-    esac
+    while true; do
+        clear_screen
+        echo -e "${PURPLE}╔════════════════════════════════════════════════════════════════════════════╗${NC}"
+        echo -e "${PURPLE}║                         VPS CPU性能测试工具 v1.0                           ║${NC}"
+        echo -e "${PURPLE}╚════════════════════════════════════════════════════════════════════════════╝${NC}"
+        echo ""
+
+        local cpu_model cpu_cores
+        cpu_model=$(grep -m1 "model name" /proc/cpuinfo 2>/dev/null | cut -d: -f2 | xargs || echo "Unknown")
+        cpu_cores=$(nproc 2>/dev/null || echo 1)
+        echo -e "${CYAN}CPU: $cpu_model (${cpu_cores}核)${NC}"
+        echo ""
+
+        echo -e "${CYAN}请选择测试模式:${NC}"
+        echo -e "${GREEN}1)${NC} 快速测试 (仅基准测试)"
+        echo -e "${GREEN}2)${NC} 标准测试 (推荐)"
+        echo -e "${GREEN}3)${NC} 完整测试 (包含所有项目)"
+        echo -e "${GREEN}4)${NC} 压力测试 (5分钟高负载)"
+        echo -e "${GREEN}5)${NC} 单项测试"
+        echo -e "${GREEN}0)${NC} 退出"
+        echo ""
+
+        local choice=""
+        if ! read -r -p "请输入选项 [0-5]: " choice; then
+            return 0
+        fi
+
+        case $choice in
+            1)
+                QUICK_MODE=true
+                quick_test
+                generate_report
+                return 0
+                ;;
+            2)
+                get_cpu_info
+                sysbench_cpu_test
+                crypto_benchmark
+                compression_benchmark
+                calculate_score
+                generate_report
+                return 0
+                ;;
+            3)
+                FULL_MODE=true
+                full_test
+                generate_report
+                return 0
+                ;;
+            4)
+                STRESS_MODE=true
+                get_cpu_info
+                stress_test
+                generate_report
+                return 0
+                ;;
+            5)
+                single_test_menu
+                ;;
+            0)
+                print_msg "$YELLOW" "退出程序"
+                return 0
+                ;;
+            *)
+                print_msg "$RED" "无效选项"
+                sleep 1
+                ;;
+        esac
+    done
 }
 
 # 单项测试菜单
 single_test_menu() {
-    clear
-    echo -e "${CYAN}选择要进行的测试:${NC}"
-    echo -e "${GREEN}1)${NC} Sysbench基准测试"
-    echo -e "${GREEN}2)${NC} 加密性能测试"
-    echo -e "${GREEN}3)${NC} 压缩性能测试"
-    echo -e "${GREEN}4)${NC} 整数运算测试"
-    echo -e "${GREEN}5)${NC} 浮点运算测试"
-    echo -e "${GREEN}0)${NC} 返回主菜单"
-    echo ""
-    
-    read -p "请输入选项 [0-5]: " test_choice
-    
-    case $test_choice in
-        1) sysbench_cpu_test ;;
-        2) crypto_benchmark ;;
-        3) compression_benchmark ;;
-        4) integer_benchmark ;;
-        5) float_benchmark ;;
-        0) interactive_menu ;;
-        *)
-            print_msg "$RED" "无效选项"
-            sleep 2
-            single_test_menu
-            ;;
-    esac
+    while true; do
+        clear_screen
+        echo -e "${CYAN}选择要进行的测试:${NC}"
+        echo -e "${GREEN}1)${NC} Sysbench基准测试"
+        echo -e "${GREEN}2)${NC} 加密性能测试"
+        echo -e "${GREEN}3)${NC} 压缩性能测试"
+        echo -e "${GREEN}4)${NC} 整数运算测试"
+        echo -e "${GREEN}5)${NC} 浮点运算测试"
+        echo -e "${GREEN}0)${NC} 返回主菜单"
+        echo ""
+
+        local test_choice=""
+        if ! read -r -p "请输入选项 [0-5]: " test_choice; then
+            return 0
+        fi
+
+        case $test_choice in
+            1) sysbench_cpu_test; return 0 ;;
+            2) crypto_benchmark; return 0 ;;
+            3) compression_benchmark; return 0 ;;
+            4) integer_benchmark; return 0 ;;
+            5) float_benchmark; return 0 ;;
+            0) return 0 ;;
+            *)
+                print_msg "$RED" "无效选项"
+                sleep 1
+                ;;
+        esac
+    done
 }
 
 # 显示帮助
