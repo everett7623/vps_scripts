@@ -553,6 +553,7 @@ Important URLs:
 - LiteSpeed Admin: https://$SERVER_IP:7080
 ===================================
 EOF
+    chmod 600 /root/cyberpanel_info.txt
     
     log_info "安装信息已保存到: /root/cyberpanel_info.txt"
 }

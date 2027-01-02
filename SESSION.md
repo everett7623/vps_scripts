@@ -2,11 +2,11 @@
 
 ## Date
 
-2026-10-10, continued 2026-10-17, 2026-12-10, 2026-12-18, 2026-12-19, 2026-12-27
+2026-10-10, continued 2026-10-17, 2026-12-10, 2026-12-18, 2026-12-19, 2026-12-27, 2027-01-02
 
 ## Scope
 
-Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refresh) released up to 1.1.36.
+Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refresh) released up to 1.1.37.
 
 ## Releases
 
@@ -47,6 +47,7 @@ Issue #2 fix, then a phased upgrade (framework, dry-run coverage, catalog refres
 | 1.1.34 | #63 | Fix `TEMP_DIR` config clobber & `EXIT` trap 1 across 8 net/perf scripts; overhaul `streaming_unlock_test.sh` + behavioral mock tests |
 | 1.1.35 | #65 | Overhaul `bandwidth_test.sh` (EULA hang, GeoIP fallback, 5-node quick cap, CDN URL fix, POSIX parsing, single-header UI) + behavioral mock tests |
 | 1.1.36 | #66 | Eliminate all 9 `set -e` `((var++))` traps; overhaul `ip_quality`/`network_quality`/`backhaul_route`; repo-wide Alpine portability (zero `grep -P` / `date +%s.%N`) + behavioral mocks & static guards |
+| 1.1.37 | #67 | Harden DB/panel/WordPress credentials & MySQL loopback default; migrate 12 `/tmp` install logs to `0600` `mktemp`; fix `set -e` dead `$?` branches + static guards |
 
 ## Decisions
 

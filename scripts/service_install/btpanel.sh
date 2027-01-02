@@ -40,7 +40,8 @@ INSTALL_LAMP=false
 INSTALL_DOCKER=false
 SKIP_SSL=false
 SCRIPT_VERSION="1.0.0"
-LOG_FILE="/tmp/btpanel_install_$(date +%Y%m%d_%H%M%S).log"
+LOG_FILE="${LOG_FILE:-$(mktemp "/tmp/btpanel_install.XXXXXX")}"
+chmod 600 "${LOG_FILE}" 2>/dev/null || true
 
 # 记录日志
 log() {

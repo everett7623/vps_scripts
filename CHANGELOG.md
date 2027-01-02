@@ -4,6 +4,21 @@ All notable changes to this repository are documented here.
 
 ## Unreleased
 
+## 1.1.37 - 2027-01-02
+
+### Security
+- Hardened `scripts/service_install/mysql.sh`: changed default `bind-address` from `0.0.0.0` to `127.0.0.1` (added explicit `--remote-access` opt-in; master mode still binds `0.0.0.0`), scoped `secure_installation` admin user to `'admin'@'localhost'` unless `--remote-access` is set, passed credential SQL via stdin instead of `-e` CLI args, and removed plaintext root/admin/replication passwords from install logs (storing admin credentials in `0600` `/root/.mysql_admin_info`).
+- Hardened `scripts/service_install/postgresql.sh` and `scripts/service_install/jenkins.sh`: stopped logging plaintext database and initial admin passwords into install logs, passed PostgreSQL password SQL via stdin instead of `psql -c` CLI args, and expanded PostgreSQL version validation to `12`–`18`.
+- Added `chmod 600 /root/cyberpanel_info.txt` in `scripts/service_install/cyberpanel.sh`.
+- Migrated all 12 predictable `/tmp/<name>_install_$(date ...).log` paths across `scripts/service_install/` (`1panel`, `aapanel`, `btpanel`, `go`, `java`, `kubernetes`, `mysql`, `postgresql`, `python`, `redis`, `ruby`, `rust`) to caller-overridable `0600` `mktemp` files.
+
+### Fixed
+- Fixed 5 defects in `scripts/service_install/wordpress.sh`: replaced removed MySQL 8 `PASSWORD()` with `ALTER USER` (with MariaDB fallback) via stdin, replaced all `mysql -p"$PASS"` / `mysqldump -p"$db_pass"` CLI password args with `0600` `--defaults-extra-file` temp files + `0600` backup archives, updated default `PHP_VERSION` from EOL `8.1` to `8.2`, fixed literal `'$DOMAIN'` in single-quoted multisite heredoc, quoted path/credential variables, and guarded optional plugin/theme/a2dissite/certbot deletions with `|| true`.
+- Fixed `set -e` unreachable `if [ $? ... ]` branches and `iperf3 -s` background process leak in `scripts/performance_test/network_throughput_test.sh`, guarded `/sys/class/net/.../queues` counting on virtual NICs, guarded `openssl speed` pipeline in `scripts/performance_test/cpu_benchmark.sh`, and replaced dead `if [[ $? -ne 0 ]]` in `scripts/service_install/amh.sh`.
+
+### Added
+- Static anti-regression guards in `tests/validate_upgrade_hardening.sh`, `tests/validate_mysql_installer_safety.sh`, and `tests/validate_postgresql_installer_safety.sh` blocking CLI `mysql -p"$VAR"`, predictable `/tmp/*_install_$(date` log paths, unconditional MySQL `0.0.0.0` binds, plaintext DB password logging, `psql -c "...PASSWORD..."`, missing `chmod 600` on `cyberpanel_info.txt`, removed `PASSWORD()`, and literal `'$DOMAIN'` heredoc.
+
 ## 1.1.36 - 2026-12-27
 
 ### Fixed

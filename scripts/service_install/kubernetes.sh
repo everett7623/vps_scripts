@@ -52,7 +52,8 @@ INSTALL_METRICS=false
 INSTALL_HELM=false
 FORCE_INSTALL=false
 SCRIPT_VERSION="1.0.0"
-LOG_FILE="/tmp/kubernetes_install_$(date +%Y%m%d_%H%M%S).log"
+LOG_FILE="${LOG_FILE:-$(mktemp "/tmp/kubernetes_install.XXXXXX")}"
+chmod 600 "${LOG_FILE}" 2>/dev/null || true
 
 # 默认配置
 DEFAULT_K8S_VERSION="1.28.4"

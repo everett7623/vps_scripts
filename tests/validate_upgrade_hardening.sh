@@ -410,4 +410,34 @@ if [ -n "${date_nano}" ]; then
     exit 1
 fi
 
+# 4. Never expose MySQL/mysqldump passwords on the process command line (-p"$VAR").
+mysql_cli_pass=$(grep -rnE --include='*.sh' '\bmysql(admin|dump)?\b[^#]*-p["'\'']?\$' \
+    "${REPO_ROOT}/scripts" "${REPO_ROOT}/lib" "${LAUNCHER}" \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*#' || true)
+if [ -n "${mysql_cli_pass}" ]; then
+    echo "First-party scripts expose MySQL password on the command line:" >&2
+    echo "${mysql_cli_pass}" >&2
+    exit 1
+fi
+
+# 5. service_install scripts must not use predictable /tmp/<name>_install_$(date...).log paths.
+pred_tmp_log=$(grep -rnE --include='*.sh' 'LOG_FILE="/tmp/[A-Za-z0-9_]+_install_\$\(date' \
+    "${REPO_ROOT}/scripts/service_install" || true)
+if [ -n "${pred_tmp_log}" ]; then
+    echo "service_install scripts still use predictable /tmp install log paths:" >&2
+    echo "${pred_tmp_log}" >&2
+    exit 1
+fi
+
+# 6. CyberPanel info file must be 0600; WordPress must not use removed PASSWORD() or literal '$DOMAIN'.
+grep -Fq 'chmod 600 /root/cyberpanel_info.txt' "${REPO_ROOT}/scripts/service_install/cyberpanel.sh"
+if grep -Fq "SET Password=PASSWORD(" "${REPO_ROOT}/scripts/service_install/wordpress.sh"; then
+    echo "WordPress installer still uses removed MySQL PASSWORD() function." >&2
+    exit 1
+fi
+if grep -Fq "define('DOMAIN_CURRENT_SITE', '\$DOMAIN');" "${REPO_ROOT}/scripts/service_install/wordpress.sh"; then
+    echo "WordPress multisite config still writes literal \$DOMAIN inside single-quoted heredoc." >&2
+    exit 1
+fi
+
 echo "Upgrade hardening checks are valid."

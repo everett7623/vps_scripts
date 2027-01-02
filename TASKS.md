@@ -249,6 +249,15 @@
 - [x] LDNMP Docker Compose ELF magic guard; Beszel hub URL pin in upgrade-hardening
 - [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, and TASKS at `1.1.23`
 
+## 1.1.37 release
+
+- [x] Harden `mysql.sh`, `postgresql.sh`, `jenkins.sh`, and `cyberpanel.sh` credential hygiene and default `127.0.0.1` bind address (`--remote-access` opt-in)
+- [x] Fix 5 `wordpress.sh` security & compatibility bugs (`--defaults-extra-file`, MySQL 8 `ALTER USER`, PHP `8.2`, multisite `$DOMAIN`, guarded deletions & quoting)
+- [x] Migrate all 12 predictable `/tmp/<name>_install_$(date...).log` paths in `service_install/` to `0600` `mktemp`
+- [x] Fix `set -e` dead `$?` branches, `iperf3 -s` cleanup, and unguarded `grep -c` in `network_throughput_test.sh`, `cpu_benchmark.sh`, and `amh.sh`
+- [x] Add static anti-regression gates in `validate_upgrade_hardening.sh`, `validate_mysql_installer_safety.sh`, and `validate_postgresql_installer_safety.sh`
+- [x] Synchronize version, date, changelog, README, VERSIONING, CLAUDE, PROGRESS, SESSION, TASKS, and `code_review.md` at `1.1.37`
+
 ## 1.1.36 release
 
 - [x] Eliminate all 9 `set -e` zero-based `((var++))` crash traps across `jenkins.sh`, `aapanel.sh`, `wordpress.sh`, `ip_quality_test.sh`, `network_quality_test.sh`, and `cpu_benchmark.sh`

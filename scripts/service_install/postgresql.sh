@@ -54,7 +54,9 @@ ENABLE_SSL=false
 BACKUP_SCHEDULE=false
 FORCE_INSTALL=false
 readonly SCRIPT_VERSION="1.0.0"
-readonly LOG_FILE="/tmp/postgresql_install_$(date +%Y%m%d_%H%M%S).log"
+LOG_FILE="${LOG_FILE:-$(mktemp "/tmp/postgresql_install.XXXXXX")}"
+chmod 600 "${LOG_FILE}" 2>/dev/null || true
+readonly LOG_FILE
 
 # 默认配置
 readonly DEFAULT_PG_VERSION="15"
@@ -84,7 +86,7 @@ download_to_temp() {
 }
 
 validate_pg_version() {
-    [[ "$1" =~ ^(12|13|14|15|16)$ ]]
+    [[ "$1" =~ ^(12|13|14|15|16|17|18)$ ]]
 }
 
 validate_port() {
@@ -518,12 +520,13 @@ set_postgres_password() {
 
     if [[ -z "$PG_PASSWORD" ]]; then
         PG_PASSWORD=$(generate_password)
-        log "${YELLOW}生成的postgres密码: $PG_PASSWORD${NC}"
+        log "${YELLOW}已生成随机 postgres 密码（将安全写入 /root/.pgpass 与 /root/postgresql_connection_info.txt，权限 600）${NC}"
     fi
 
-    # 使用 PGPASSWORD 环境变量代替命令行参数，避免密码泄露
-    PGPASSWORD="$PG_PASSWORD" sudo -u postgres psql -c "ALTER USER postgres PASSWORD '$PG_PASSWORD';"
-    unset PGPASSWORD
+    # 通过标准输入传递 SQL，避免命令行参数与日志文件泄露密码
+    sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
+ALTER USER postgres PASSWORD '${PG_PASSWORD}';
+SQL
 
     printf 'localhost:%s:*:postgres:%s\n' "$PG_PORT" "$PG_PASSWORD" > /root/.pgpass
     chmod 600 /root/.pgpass
@@ -538,13 +541,13 @@ configure_primary() {
         REPL_PASSWORD=$(generate_password)
     fi
 
-    PGPASSWORD="$PG_PASSWORD" sudo -u postgres psql -c "CREATE USER $REPL_USER WITH REPLICATION ENCRYPTED PASSWORD '$REPL_PASSWORD';"
-    PGPASSWORD="$PG_PASSWORD" sudo -u postgres psql -c "SELECT pg_create_physical_replication_slot('standby_slot');"
-    unset PGPASSWORD
+    sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
+CREATE USER ${REPL_USER} WITH REPLICATION ENCRYPTED PASSWORD '${REPL_PASSWORD}';
+SELECT pg_create_physical_replication_slot('standby_slot');
+SQL
 
     primary_ip=$(hostname -I | awk '{print $1}')
-    log "${GREEN}主服务器配置完成${NC}"
-    log "${YELLOW}复制用户: $REPL_USER / $REPL_PASSWORD${NC}"
+    log "${GREEN}主服务器配置完成（复制凭据已保存至 /root/.pg_replication_info，权限 600）${NC}"
 
     printf 'PRIMARY_HOST=%s\nPRIMARY_PORT=%s\nREPLICATION_USER=%s\nREPLICATION_PASSWORD=%s\nREPLICATION_SLOT=standby_slot\n' \
         "$primary_ip" "$PG_PORT" "$REPL_USER" "$REPL_PASSWORD" > /root/.pg_replication_info

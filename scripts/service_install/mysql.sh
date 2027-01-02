@@ -47,9 +47,12 @@ SERVER_ID=""
 MAX_CONNECTIONS="1000"
 INNODB_BUFFER_SIZE=""
 SECURE_INSTALL=false
+REMOTE_ACCESS=false
 FORCE_INSTALL=false
 readonly SCRIPT_VERSION="1.0.0"
-readonly LOG_FILE="/tmp/mysql_install_$(date +%Y%m%d_%H%M%S).log"
+LOG_FILE="${LOG_FILE:-$(mktemp "/tmp/mysql_install.XXXXXX")}"
+chmod 600 "${LOG_FILE}" 2>/dev/null || true
+readonly LOG_FILE
 
 # 默认配置
 readonly DATA_DIR="/var/lib/mysql"
@@ -180,6 +183,7 @@ show_help() {
     echo "  --max-connections    最大连接数"
     echo "  --innodb-buffer      InnoDB缓冲池大小"
     echo "  --secure-install     执行安全加固"
+    echo "  --remote-access      允许远程监听 (0.0.0.0)，默认仅监听 127.0.0.1"
     echo "  --force             强制重新安装"
     echo "  --help              显示此帮助信息"
     echo
@@ -376,11 +380,16 @@ create_config_file() {
         INNODB_BUFFER_SIZE=$BUFFER_SIZE
     fi
     
+    local bind_addr="127.0.0.1"
+    if [[ "$REMOTE_ACCESS" == true ]] || [[ "$DEPLOY_MODE" == "master" ]]; then
+        bind_addr="0.0.0.0"
+    fi
+
     cat > "$CONFIG_FILE" << EOF
 [mysqld]
 # 基础设置
 port = $DB_PORT
-bind-address = 0.0.0.0
+bind-address = $bind_addr
 max_connections = $MAX_CONNECTIONS
 max_allowed_packet = 64M
 
@@ -468,21 +477,25 @@ initialize_database() {
     systemctl enable --now mysql 2>/dev/null || systemctl enable --now mariadb
     sleep 5
 
-    # 如果没有设置密码，生成随机密码
+    # 如果没有设置密码，生成随机密码（不写入日志文件）
     if [[ -z "$ROOT_PASSWORD" ]]; then
         ROOT_PASSWORD=$(generate_password)
-        log "${YELLOW}生成的root密码: $ROOT_PASSWORD${NC}"
+        log "${YELLOW}已生成随机 root 密码（将安全写入 ~/.my.cnf，权限 600）${NC}"
     fi
 
-    # 使用临时配置文件传递密码，避免命令行暴露
+    # 使用临时配置文件与标准输入传递 SQL，避免命令行参数暴露密码
     temp_my_cnf=$(mktemp "/tmp/mysql-init.XXXXXX") || error_exit "创建临时配置文件失败"
     printf '[client]\nuser=root\npassword=\n' > "$temp_my_cnf"
     chmod 600 "$temp_my_cnf"
 
     if [[ "$DB_TYPE" == "mysql" ]]; then
-        mysql --defaults-extra-file="$temp_my_cnf" -e "ALTER USER 'root'@'localhost' IDENTIFIED BY '$ROOT_PASSWORD';" 2>/dev/null || true
+        mysql --defaults-extra-file="$temp_my_cnf" 2>/dev/null <<SQL || true
+ALTER USER 'root'@'localhost' IDENTIFIED BY '${ROOT_PASSWORD}';
+SQL
     else
-        mysql --defaults-extra-file="$temp_my_cnf" -e "SET PASSWORD FOR 'root'@'localhost' = PASSWORD('$ROOT_PASSWORD');" 2>/dev/null || true
+        mysql --defaults-extra-file="$temp_my_cnf" 2>/dev/null <<SQL || true
+SET PASSWORD FOR 'root'@'localhost' = PASSWORD('${ROOT_PASSWORD}');
+SQL
     fi
 
     rm -f -- "$temp_my_cnf"
@@ -496,23 +509,31 @@ initialize_database() {
 secure_installation() {
     log "${CYAN}执行安全加固...${NC}"
     local temp_my_cnf=""
+    local admin_host="localhost"
+    if [[ "$REMOTE_ACCESS" == true ]]; then
+        admin_host="%"
+    fi
 
     temp_my_cnf=$(mktemp "/tmp/mysql-secure.XXXXXX") || error_exit "创建临时配置文件失败"
     printf '[client]\nuser=root\npassword=%s\n' "$ROOT_PASSWORD" > "$temp_my_cnf"
     chmod 600 "$temp_my_cnf"
 
-    mysql --defaults-extra-file="$temp_my_cnf" -e "DELETE FROM mysql.user WHERE User='';"
-    mysql --defaults-extra-file="$temp_my_cnf" -e "DROP DATABASE IF EXISTS test;"
-    mysql --defaults-extra-file="$temp_my_cnf" -e "DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';"
-
     ADMIN_USER="admin"
     ADMIN_PASS=$(generate_password)
-    mysql --defaults-extra-file="$temp_my_cnf" -e "CREATE USER '$ADMIN_USER'@'%' IDENTIFIED BY '$ADMIN_PASS';"
-    mysql --defaults-extra-file="$temp_my_cnf" -e "GRANT ALL PRIVILEGES ON *.* TO '$ADMIN_USER'@'%' WITH GRANT OPTION;"
-    mysql --defaults-extra-file="$temp_my_cnf" -e "FLUSH PRIVILEGES;"
+    mysql --defaults-extra-file="$temp_my_cnf" <<SQL
+DELETE FROM mysql.user WHERE User='';
+DROP DATABASE IF EXISTS test;
+DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';
+CREATE USER '${ADMIN_USER}'@'${admin_host}' IDENTIFIED BY '${ADMIN_PASS}';
+GRANT ALL PRIVILEGES ON *.* TO '${ADMIN_USER}'@'${admin_host}' WITH GRANT OPTION;
+FLUSH PRIVILEGES;
+SQL
 
     rm -f -- "$temp_my_cnf"
-    log "${GREEN}创建管理员用户: $ADMIN_USER / $ADMIN_PASS${NC}"
+    printf 'ADMIN_USER=%s\nADMIN_HOST=%s\nADMIN_PASSWORD=%s\n' \
+        "$ADMIN_USER" "$admin_host" "$ADMIN_PASS" > /root/.mysql_admin_info
+    chmod 600 /root/.mysql_admin_info
+    log "${GREEN}已创建管理员用户 ${ADMIN_USER}@${admin_host}（凭据已保存至 /root/.mysql_admin_info，权限 600）${NC}"
 }
 
 # 配置主服务器
@@ -528,9 +549,11 @@ configure_master() {
     REPL_USER="replication"
     REPL_PASS=$(generate_password)
 
-    mysql --defaults-extra-file="$temp_my_cnf" -e "CREATE USER '$REPL_USER'@'%' IDENTIFIED BY '$REPL_PASS';"
-    mysql --defaults-extra-file="$temp_my_cnf" -e "GRANT REPLICATION SLAVE ON *.* TO '$REPL_USER'@'%';"
-    mysql --defaults-extra-file="$temp_my_cnf" -e "FLUSH PRIVILEGES;"
+    mysql --defaults-extra-file="$temp_my_cnf" <<SQL
+CREATE USER '${REPL_USER}'@'%' IDENTIFIED BY '${REPL_PASS}';
+GRANT REPLICATION SLAVE ON *.* TO '${REPL_USER}'@'%';
+FLUSH PRIVILEGES;
+SQL
 
     MASTER_STATUS=$(mysql --defaults-extra-file="$temp_my_cnf" -e "SHOW MASTER STATUS\G")
     MASTER_FILE=$(echo "$MASTER_STATUS" | grep File | awk '{print $2}')
@@ -539,10 +562,8 @@ configure_master() {
     rm -f -- "$temp_my_cnf"
 
     master_ip=$(hostname -I | awk '{print $1}')
-    log "${GREEN}主服务器配置完成${NC}"
-    log "${YELLOW}复制用户: $REPL_USER / $REPL_PASS${NC}"
-    log "${YELLOW}Master File: $MASTER_FILE${NC}"
-    log "${YELLOW}Master Position: $MASTER_POS${NC}"
+    log "${GREEN}主服务器配置完成（复制凭据已保存至 /root/.mysql_master_info，权限 600）${NC}"
+    log "${YELLOW}Master File: $MASTER_FILE | Master Position: $MASTER_POS${NC}"
 
     printf 'MASTER_HOST=%s\nMASTER_USER=%s\nMASTER_PASSWORD=%s\nMASTER_LOG_FILE=%s\nMASTER_LOG_POS=%s\n' \
         "$master_ip" "$REPL_USER" "$REPL_PASS" "$MASTER_FILE" "$MASTER_POS" > /root/.mysql_master_info
@@ -757,6 +778,10 @@ main() {
                 ;;
             --secure-install)
                 SECURE_INSTALL=true
+                shift
+                ;;
+            --remote-access)
+                REMOTE_ACCESS=true
                 shift
                 ;;
             --force)

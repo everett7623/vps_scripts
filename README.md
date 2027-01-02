@@ -9,7 +9,7 @@ curl -fsSL https://raw.githubusercontent.com/everett7623/vps_scripts/main/vps.sh
 
 <div align="center">
 
-[![Version](https://img.shields.io/badge/version-1.1.36-blue.svg)](https://github.com/everett7623/vps_scripts)
+[![Version](https://img.shields.io/badge/version-1.1.37-blue.svg)](https://github.com/everett7623/vps_scripts)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-green.svg)](LICENSE)
 [![OS](https://img.shields.io/badge/OS-Ubuntu%20%7C%20Debian%20%7C%20RHEL%20%7C%20Alpine-orange.svg)](https://github.com/everett7623/vps_scripts)
 [![Architecture](https://img.shields.io/badge/arch-x86__64%20%7C%20arm64-lightgrey.svg)](https://github.com/everett7623/vps_scripts)
@@ -353,6 +353,7 @@ REPO_ROOT_OVERRIDE="$PWD" bash tests/validate_release_metadata.sh
 ## 更新日志
 
 ### 最近这一轮重点变化
+- 发布 `1.1.37`：加固数据库与面板凭据安全（`mysql.sh` 默认仅监听 `127.0.0.1` 并新增 `--remote-access`、停止明文密码写入日志与 CLI 参数；`postgresql.sh` / `jenkins.sh` 消除明文密码日志与 `psql -c` 传密；`cyberpanel.sh` 补 `chmod 600`）；全面修复 `wordpress.sh`（`--defaults-extra-file` 传密、兼容 MySQL 8/MariaDB、默认 PHP `8.2`、修复多站点 `$DOMAIN` 字面量与 `|| true` 护栏）；全部 12 个 `service_install` 安装日志迁移至 `0600` `mktemp`；修复 `network_throughput_test.sh` / `cpu_benchmark.sh` / `amh.sh` 中的 `set -e` 死 `$?` 分支与 `grep -c` 崩点，并补充全库防回归门禁
 - 发布 `1.1.36`：消除全库 9 处 `set -e` 下从 0 自增的 `((var++))` 必崩缺陷（`jenkins` / `aapanel` / `wordpress` / `ip_quality_test` / `network_quality_test` / `cpu_benchmark`）；全面重构 `ip_quality_test.sh`、`network_quality_test.sh`、`backhaul_route_test.sh` 并对 4 个性能测试脚本与 `ldnmp.sh`/`nodejs.sh` 完成 Alpine/BusyBox 可移植性改造（全库零 `grep -P`、零 `date +%s.%N`、POSIX `awk` 替代硬依赖 `bc`、EOF 安全循环）；补齐全部 5 个网络测试与 4 个性能测试行为级回归用例及全库静态防回归门禁
 - 发布 `1.1.35`：全面修复 `bandwidth_test.sh`（Speedtest 非交互 EULA 卡死与不兼容 Python `speedtest-cli` 检测、多源 HTTPS GeoIP 回退、快速测试误跑全部 13 个节点、CDN `IFS=':'` 截断 URL 与失效节点替换、POSIX `sed`/`awk` 替代 `grep -oP`、零结果摘要防崩溃与单标题 `neon-shell` 交互菜单），并新增行为级回归测试
 - 发布 `1.1.34`：修复 `config/vps_scripts.conf` 覆盖 8 个网络/性能测试脚本 `TEMP_DIR` 导致的路径报错与退出码 1；全面修复 `streaming_unlock_test.sh` 的流媒体检测逻辑、汇总统计错漏、Alpine 兼容与菜单 EOF 处理，并新增行为级回归测试

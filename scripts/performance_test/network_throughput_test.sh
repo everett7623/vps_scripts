@@ -229,77 +229,76 @@ iperf3_test() {
         
         # TCP测试
         print_msg "$CYAN" "\nTCP吞吐量测试..."
-        iperf3 -c "$SERVER_IP" -p $IPERF_PORT -t $TEST_DURATION -P $PARALLEL_STREAMS -f m > "$TEMP_DIR/iperf3_tcp.txt" 2>&1
-        
-        if [ $? -eq 0 ]; then
+        if iperf3 -c "$SERVER_IP" -p "$IPERF_PORT" -t "$TEST_DURATION" -P "$PARALLEL_STREAMS" -f m > "$TEMP_DIR/iperf3_tcp.txt" 2>&1; then
             # 提取结果
-            local tcp_send=$(grep "sender" "$TEMP_DIR/iperf3_tcp.txt" | tail -1 | awk '{print $(NF-1)" "$NF}')
-            local tcp_recv=$(grep "receiver" "$TEMP_DIR/iperf3_tcp.txt" | tail -1 | awk '{print $(NF-1)" "$NF}')
-            
-            echo -e "${GREEN}TCP发送: $tcp_send${NC}"
-            echo -e "${GREEN}TCP接收: $tcp_recv${NC}"
-            
+            local tcp_send tcp_recv
+            tcp_send=$(grep "sender" "$TEMP_DIR/iperf3_tcp.txt" 2>/dev/null | tail -n 1 | awk '{print $(NF-1)" "$NF}' || true)
+            tcp_recv=$(grep "receiver" "$TEMP_DIR/iperf3_tcp.txt" 2>/dev/null | tail -n 1 | awk '{print $(NF-1)" "$NF}' || true)
+
+            echo -e "${GREEN}TCP发送: ${tcp_send:-未知}${NC}"
+            echo -e "${GREEN}TCP接收: ${tcp_recv:-未知}${NC}"
+
             # 保存结果
             {
                 echo "========== iperf3 TCP测试 =========="
                 echo "服务器: $SERVER_IP"
                 echo "并行流: $PARALLEL_STREAMS"
-                echo "发送速率: $tcp_send"
-                echo "接收速率: $tcp_recv"
+                echo "发送速率: ${tcp_send:-未知}"
+                echo "接收速率: ${tcp_recv:-未知}"
                 echo ""
             } >> "$REPORT_FILE"
         else
             print_msg "$RED" "TCP测试失败"
         fi
-        
+
         # UDP测试
         print_msg "$CYAN" "\nUDP吞吐量测试..."
-        iperf3 -c "$SERVER_IP" -p $IPERF_PORT -u -t $TEST_DURATION -b 1G -f m > "$TEMP_DIR/iperf3_udp.txt" 2>&1
-        
-        if [ $? -eq 0 ]; then
+        if iperf3 -c "$SERVER_IP" -p "$IPERF_PORT" -u -t "$TEST_DURATION" -b 1G -f m > "$TEMP_DIR/iperf3_udp.txt" 2>&1; then
             # 提取结果
             local udp_speed udp_loss
             udp_speed=$(grep "0.00-$TEST_DURATION" "$TEMP_DIR/iperf3_udp.txt" 2>/dev/null | tail -n 1 | awk '{print $(NF-3)" "$NF}' || true)
             udp_loss=$(grep "0.00-$TEST_DURATION" "$TEMP_DIR/iperf3_udp.txt" 2>/dev/null | tail -n 1 | sed -n 's/.*(\([0-9][0-9.]*%\)).*/\1/p' || true)
-            
-            echo -e "${GREEN}UDP速率: $udp_speed${NC}"
+
+            echo -e "${GREEN}UDP速率: ${udp_speed:-未知}${NC}"
             echo -e "${GREEN}UDP丢包: ${udp_loss:-0%}${NC}"
-            
+
             # 保存结果
             {
                 echo "========== iperf3 UDP测试 =========="
-                echo "UDP速率: $udp_speed"
+                echo "UDP速率: ${udp_speed:-未知}"
                 echo "UDP丢包: ${udp_loss:-0%}"
                 echo ""
             } >> "$REPORT_FILE"
         else
             print_msg "$RED" "UDP测试失败"
         fi
-        
+
     elif [ "$LOCAL_MODE" = true ]; then
         # 本地回环测试
         print_msg "$CYAN" "执行本地回环测试..."
-        
+
         # 启动本地服务器
-        iperf3 -s -p $IPERF_PORT --one-off > /dev/null 2>&1 &
+        iperf3 -s -p "$IPERF_PORT" --one-off > /dev/null 2>&1 &
         local server_pid=$!
         sleep 2
-        
-        # 运行客户端
-        iperf3 -c 127.0.0.1 -p $IPERF_PORT -t 10 -f m > "$TEMP_DIR/iperf3_local.txt" 2>&1
-        
-        if [ $? -eq 0 ]; then
-            local local_speed=$(grep "receiver" "$TEMP_DIR/iperf3_local.txt" | tail -1 | awk '{print $(NF-1)" "$NF}')
-            echo -e "${GREEN}本地回环速度: $local_speed${NC}"
-            
+
+        # 运行客户端（无论成败均回收后台 server_pid，防止遗留监听进程）
+        if iperf3 -c 127.0.0.1 -p "$IPERF_PORT" -t 10 -f m > "$TEMP_DIR/iperf3_local.txt" 2>&1; then
+            local local_speed
+            local_speed=$(grep "receiver" "$TEMP_DIR/iperf3_local.txt" 2>/dev/null | tail -n 1 | awk '{print $(NF-1)" "$NF}' || true)
+            echo -e "${GREEN}本地回环速度: ${local_speed:-未知}${NC}"
+
             {
                 echo "========== 本地回环测试 =========="
-                echo "回环速度: $local_speed"
+                echo "回环速度: ${local_speed:-未知}"
                 echo ""
             } >> "$REPORT_FILE"
+        else
+            print_msg "$RED" "本地回环测试失败"
         fi
-        
-        kill $server_pid 2>/dev/null
+
+        kill "$server_pid" 2>/dev/null || true
+        wait "$server_pid" 2>/dev/null || true
     fi
 }
 
@@ -486,28 +485,34 @@ network_stack_test() {
     )
     
     for param in "${tcp_params[@]}"; do
-        local value=$(sysctl -n "$param" 2>/dev/null)
+        local value=""
+        value=$(sysctl -n "$param" 2>/dev/null || true)
         if [ -n "$value" ]; then
             echo -e "  $param = $value"
         fi
     done
-    
+
     # 检查网卡队列
-    local primary_iface=$(ip route | grep default | awk '{print $5}' | head -1)
+    local primary_iface=""
+    primary_iface=$(ip route 2>/dev/null | awk '/default/ { print $5; exit }' || true)
     if [ -n "$primary_iface" ]; then
         print_msg "$CYAN" "\n网卡队列配置:"
-        
+
         # RX/TX队列数
-        local rx_queues=$(ls /sys/class/net/$primary_iface/queues/ 2>/dev/null | grep -c "rx-")
-        local tx_queues=$(ls /sys/class/net/$primary_iface/queues/ 2>/dev/null | grep -c "tx-")
-        
-        echo -e "  RX队列数: $rx_queues"
-        echo -e "  TX队列数: $tx_queues"
-        
+        local rx_queues=0 tx_queues=0
+        if [ -d "/sys/class/net/${primary_iface}/queues" ]; then
+            rx_queues=$(find "/sys/class/net/${primary_iface}/queues" -maxdepth 1 -name 'rx-*' 2>/dev/null | wc -l | tr -d ' ' || echo 0)
+            tx_queues=$(find "/sys/class/net/${primary_iface}/queues" -maxdepth 1 -name 'tx-*' 2>/dev/null | wc -l | tr -d ' ' || echo 0)
+        fi
+
+        echo -e "  RX队列数: ${rx_queues:-0}"
+        echo -e "  TX队列数: ${tx_queues:-0}"
+
         # 中断分布
         if [ -f /proc/interrupts ]; then
-            local irq_count=$(grep "$primary_iface" /proc/interrupts 2>/dev/null | wc -l)
-            echo -e "  中断数: $irq_count"
+            local irq_count=0
+            irq_count=$(grep -c "$primary_iface" /proc/interrupts 2>/dev/null || true)
+            echo -e "  中断数: ${irq_count:-0}"
         fi
     fi
 }

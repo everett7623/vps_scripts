@@ -344,7 +344,7 @@ install_php() {
     if [[ -n "$SPECIFIED_PHP" ]]; then
         PHP_VERSION="$SPECIFIED_PHP"
     else
-        PHP_VERSION="8.1"
+        PHP_VERSION="8.2"
     fi
     
     if [[ "$PKG_MANAGER" == "apt" ]]; then
@@ -448,13 +448,24 @@ install_mysql() {
     # 生成随机root密码
     MYSQL_ROOT_PASS=$(openssl rand -base64 12 | tr -d "=+/" | cut -c1-16)
     
-    # 基本安全设置
-    mysql -e "UPDATE mysql.user SET Password=PASSWORD('$MYSQL_ROOT_PASS') WHERE User='root';"
-    mysql -e "DELETE FROM mysql.user WHERE User='';"
-    mysql -e "DELETE FROM mysql.user WHERE User='root' AND Host NOT IN ('localhost', '127.0.0.1', '::1');"
-    mysql -e "DROP DATABASE IF EXISTS test;"
-    mysql -e "DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';"
-    mysql -e "FLUSH PRIVILEGES;"
+    # 基本安全设置（兼容 MySQL 8.0+ 与 MariaDB 10.6+/11+，通过标准输入传密避免命令行暴露）
+    if ! mysql <<SQL 2>/dev/null; then
+ALTER USER 'root'@'localhost' IDENTIFIED BY '${MYSQL_ROOT_PASS}';
+DELETE FROM mysql.user WHERE User='';
+DELETE FROM mysql.user WHERE User='root' AND Host NOT IN ('localhost', '127.0.0.1', '::1');
+DROP DATABASE IF EXISTS test;
+DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';
+FLUSH PRIVILEGES;
+SQL
+        mysql <<SQL
+SET PASSWORD FOR 'root'@'localhost' = PASSWORD('${MYSQL_ROOT_PASS}');
+DELETE FROM mysql.user WHERE User='';
+DELETE FROM mysql.user WHERE User='root' AND Host NOT IN ('localhost', '127.0.0.1', '::1');
+DROP DATABASE IF EXISTS test;
+DELETE FROM mysql.db WHERE Db='test' OR Db='test\\_%';
+FLUSH PRIVILEGES;
+SQL
+    fi
     
     # 保存root密码
     echo "MySQL root password: $MYSQL_ROOT_PASS" > /root/.mysql_root_password
@@ -527,83 +538,91 @@ install_wp_cli() {
 # 创建数据库
 create_database() {
     log_info "创建WordPress数据库..."
-    
+
     # 获取MySQL root密码
     get_mysql_root_password
-    
-    # 创建数据库和用户
+
+    local my_cnf=""
     if [[ -n "$MYSQL_ROOT_PASS" ]]; then
-        mysql -u root -p"$MYSQL_ROOT_PASS" -e "CREATE DATABASE IF NOT EXISTS ${DB_NAME} DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-        mysql -u root -p"$MYSQL_ROOT_PASS" -e "CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASS}';"
-        mysql -u root -p"$MYSQL_ROOT_PASS" -e "GRANT ALL PRIVILEGES ON ${DB_NAME}.* TO '${DB_USER}'@'localhost';"
-        mysql -u root -p"$MYSQL_ROOT_PASS" -e "FLUSH PRIVILEGES;"
+        my_cnf=$(mktemp "/tmp/wp-mysql.XXXXXX") || { log_error "创建临时认证文件失败"; return 1; }
+        chmod 600 "$my_cnf"
+        printf '[client]\nuser=root\npassword=%s\n' "$MYSQL_ROOT_PASS" > "$my_cnf"
+        mysql --defaults-extra-file="$my_cnf" <<SQL
+CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASS}';
+GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+        rm -f -- "$my_cnf"
     else
-        mysql -u root -e "CREATE DATABASE IF NOT EXISTS ${DB_NAME} DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
-        mysql -u root -e "CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASS}';"
-        mysql -u root -e "GRANT ALL PRIVILEGES ON ${DB_NAME}.* TO '${DB_USER}'@'localhost';"
-        mysql -u root -e "FLUSH PRIVILEGES;"
+        mysql -u root <<SQL
+CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${DB_PASS}';
+GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'localhost';
+FLUSH PRIVILEGES;
+SQL
     fi
-    
+
     log_success "数据库创建成功"
 }
 
 # 下载和配置WordPress
 install_wordpress() {
     log_info "下载WordPress..."
-    
+
     # 创建网站目录
-    mkdir -p $SITE_PATH
-    cd $SITE_PATH
-    
+    mkdir -p -- "$SITE_PATH"
+    cd "$SITE_PATH"
+
     # 下载WordPress
-    wp core download --locale=$WP_LOCALE --allow-root
-    
+    wp core download --locale="$WP_LOCALE" --allow-root
+
     # 创建wp-config.php
     wp config create \
-        --dbname=$DB_NAME \
-        --dbuser=$DB_USER \
-        --dbpass=$DB_PASS \
+        --dbname="$DB_NAME" \
+        --dbuser="$DB_USER" \
+        --dbpass="$DB_PASS" \
         --dbhost=localhost \
         --allow-root
-    
+
     # 安装WordPress
     local site_url="http://$DOMAIN"
     if [[ "$ENABLE_SSL" == true ]]; then
         site_url="https://$DOMAIN"
     fi
-    
+
     wp core install \
         --url="$site_url" \
         --title="$SITE_TITLE" \
-        --admin_user=$ADMIN_USER \
-        --admin_password=$ADMIN_PASS \
-        --admin_email=$ADMIN_EMAIL \
+        --admin_user="$ADMIN_USER" \
+        --admin_password="$ADMIN_PASS" \
+        --admin_email="$ADMIN_EMAIL" \
         --skip-email \
         --allow-root
-    
+
     # 设置语言
     if [[ "$WP_LOCALE" != "en_US" ]]; then
-        wp language core install $WP_LOCALE --allow-root
-        wp site switch-language $WP_LOCALE --allow-root
+        wp language core install "$WP_LOCALE" --allow-root
+        wp site switch-language "$WP_LOCALE" --allow-root
     fi
-    
+
     # 更新固定链接
     wp rewrite structure '/%postname%/' --allow-root
-    
-    # 删除默认插件和主题
-    wp plugin delete hello akismet --allow-root 2>/dev/null
-    wp theme delete twentytwentytwo twentytwentythree --allow-root 2>/dev/null
-    
+
+    # 删除默认示例插件和旧版主题（不存在时不中断安装）
+    wp plugin delete hello akismet --allow-root 2>/dev/null || true
+    wp theme delete twentytwentytwo twentytwentythree --allow-root 2>/dev/null || true
+
     # 启用多站点（如果需要）
     if [[ "$ENABLE_MULTISITE" == true ]]; then
         log_info "配置WordPress多站点..."
         wp core multisite-convert --allow-root
-        
+
         # 添加多站点配置到wp-config.php
-        cat >> wp-config.php << 'EOF'
+        cat >> wp-config.php << EOF
 define('MULTISITE', true);
 define('SUBDOMAIN_INSTALL', false);
-define('DOMAIN_CURRENT_SITE', '$DOMAIN');
+define('DOMAIN_CURRENT_SITE', '${DOMAIN}');
 define('PATH_CURRENT_SITE', '/');
 define('SITE_ID_CURRENT_SITE', 1);
 define('BLOG_ID_CURRENT_SITE', 1);
@@ -1074,13 +1093,18 @@ backup_wordpress() {
     log_info "备份网站文件..."
     tar -czf "$backup_path/files.tar.gz" -C "$site_path" .
     
-    # 2. 备份数据库
+    # 2. 备份数据库（使用 600 权限临时文件传密，避免命令行暴露）
     log_info "备份数据库..."
-    local db_name=$(grep "DB_NAME" "$site_path/wp-config.php" | cut -d"'" -f4)
-    local db_user=$(grep "DB_USER" "$site_path/wp-config.php" | cut -d"'" -f4)
-    local db_pass=$(grep "DB_PASSWORD" "$site_path/wp-config.php" | cut -d"'" -f4)
-    
-    mysqldump -u"$db_user" -p"$db_pass" "$db_name" > "$backup_path/database.sql"
+    local db_name db_user db_pass dump_cnf
+    db_name=$(grep "DB_NAME" "$site_path/wp-config.php" | cut -d"'" -f4)
+    db_user=$(grep "DB_USER" "$site_path/wp-config.php" | cut -d"'" -f4)
+    db_pass=$(grep "DB_PASSWORD" "$site_path/wp-config.php" | cut -d"'" -f4)
+
+    dump_cnf=$(mktemp "/tmp/wp-dump.XXXXXX") || { log_error "创建临时备份认证文件失败"; return 1; }
+    chmod 600 "$dump_cnf"
+    printf '[client]\nuser=%s\npassword=%s\n' "$db_user" "$db_pass" > "$dump_cnf"
+    mysqldump --defaults-extra-file="$dump_cnf" "$db_name" > "$backup_path/database.sql"
+    rm -f -- "$dump_cnf"
     
     # 3. 备份配置信息
     log_info "保存配置信息..."
@@ -1105,6 +1129,7 @@ EOF
     log_info "创建备份压缩包..."
     cd "$BACKUP_DIR"
     tar -czf "${backup_name}.tar.gz" "$backup_name"
+    chmod 600 "${backup_name}.tar.gz"
     rm -rf -- "$backup_path"
     
     log_success "备份完成！"
@@ -1268,32 +1293,45 @@ uninstall_wordpress() {
     
     # 获取MySQL root密码并删除数据库
     get_mysql_root_password
-    
+
+    local del_cnf=""
     if [[ -n "$MYSQL_ROOT_PASS" ]]; then
-        mysql -u root -p"$MYSQL_ROOT_PASS" -e "DROP DATABASE IF EXISTS ${DB_NAME};" 2>/dev/null
-        mysql -u root -p"$MYSQL_ROOT_PASS" -e "DROP USER IF EXISTS '${DB_USER}'@'localhost';" 2>/dev/null
+        del_cnf=$(mktemp "/tmp/wp-uninstall.XXXXXX") || true
+        if [[ -n "$del_cnf" ]]; then
+            chmod 600 "$del_cnf"
+            printf '[client]\nuser=root\npassword=%s\n' "$MYSQL_ROOT_PASS" > "$del_cnf"
+            mysql --defaults-extra-file="$del_cnf" 2>/dev/null <<SQL || true
+DROP DATABASE IF EXISTS \`${DB_NAME}\`;
+DROP USER IF EXISTS '${DB_USER}'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+            rm -f -- "$del_cnf"
+        fi
     else
-        mysql -u root -e "DROP DATABASE IF EXISTS ${DB_NAME};" 2>/dev/null
-        mysql -u root -e "DROP USER IF EXISTS '${DB_USER}'@'localhost';" 2>/dev/null
+        mysql -u root 2>/dev/null <<SQL || true
+DROP DATABASE IF EXISTS \`${DB_NAME}\`;
+DROP USER IF EXISTS '${DB_USER}'@'localhost';
+FLUSH PRIVILEGES;
+SQL
     fi
-    
+
     # 删除Web服务器配置
     if [[ "$WEB_SERVER" == "nginx" ]]; then
         rm -f -- "/etc/nginx/sites-available/$DOMAIN"
         rm -f -- "/etc/nginx/sites-enabled/$DOMAIN"
-        nginx -t && systemctl reload nginx
+        nginx -t && systemctl reload nginx || true
     elif [[ "$WEB_SERVER" == "apache" ]]; then
-        a2dissite "${DOMAIN}.conf" 2>/dev/null
+        a2dissite "${DOMAIN}.conf" 2>/dev/null || true
         rm -f -- "/etc/apache2/sites-available/${DOMAIN}.conf"
-        systemctl reload apache2
+        systemctl reload apache2 || true
     elif [[ "$WEB_SERVER" == "openlitespeed" ]]; then
         rm -rf -- "/usr/local/lsws/conf/vhosts/$DOMAIN"
-        /usr/local/lsws/bin/lshttpd -s reload
+        /usr/local/lsws/bin/lshttpd -s reload || true
     fi
-    
+
     # 删除SSL证书
     if command -v certbot &>/dev/null; then
-        certbot delete --cert-name "$DOMAIN" 2>/dev/null
+        certbot delete --non-interactive --cert-name "$DOMAIN" 2>/dev/null || true
     fi
     
     # 删除日志文件

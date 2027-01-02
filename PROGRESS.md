@@ -2,7 +2,7 @@
 
 ## Current Phase
 
-Version 1.1.36 eliminates all `set -e` zero-based `((var++))` traps across first-party scripts, overhauls `ip_quality_test.sh`, `network_quality_test.sh`, and `backhaul_route_test.sh`, hardens all 4 `performance_test` scripts plus `ldnmp.sh`/`nodejs.sh` for Alpine/BusyBox portability (zero `grep -P` / `date +%s.%N` repo-wide), and adds behavioral mocked tests + static regression guards.
+Version 1.1.37 hardens database/panel/WordPress credential and bind defaults (`mysql.sh` loopback default + `--remote-access`, zero plaintext DB/Jenkins password logging, `--defaults-extra-file` in `wordpress.sh`, `chmod 600` on `cyberpanel_info.txt`), migrates all 12 predictable `service_install` `/tmp` logs to `0600` `mktemp`, fixes `wordpress.sh` MySQL 8 / PHP 8.2 / multisite bugs and `set -e` dead `$?` branches, and adds anti-regression gates.
 
 Next work: periodic catalog URL re-check each release; kernel rollback stays interactive-only.
 
@@ -54,6 +54,7 @@ Next work: periodic catalog URL re-check each release; kernel rollback stays int
 - Moved the Nezha agent to the current `nezhahq/agent` v1+ release with upstream `checksums.txt` SHA-256 verification and a `600` config file
 - Added `--dry-run`/`--target`/`--yes` to the three legacy uninstall helpers with `/var/backups/vps_scripts` backups, in-process batch mode, `/swapfile`-only swap rollback, and `sshd -t`-guarded SSH restore
 - Added `--status`/`--dry-run` to the Docker installer wrappe
+- Harden MySQL/PostgreSQL/Jenkins/CyberPanel/WordPress credential hygiene & bind defaults; migrate 12 predictable `/tmp` install logs to `0600` `mktemp`; fix `set -e` dead `$?` branches + static guards (1.1.37)
 - Eliminate all 9 `set -e` `((var++))` crash traps; overhaul `ip_quality_test` / `network_quality_test` / `backhaul_route_test`; full Alpine/BusyBox portability (zero `grep -P` / `date +%s.%N` repo-wide) + behavioral mock tests & static guards (1.1.36)
 - Overhaul `bandwidth_test.sh` (EULA flags, GeoIP fallback, 5-node quick cap, CDN URL fix, POSIX parsing, single-header UI) + behavioral mock tests (1.1.35)
 - Fix `TEMP_DIR` config clobber & `EXIT` trap 1 in all 8 net/perf scripts; overhaul `streaming_unlock_test.sh` + behavioral mock tests (1.1.34)
@@ -102,7 +103,7 @@ Next work: periodic catalog URL re-check each release; kernel rollback stays int
 
 ### Documentation and release metadata
 
-- Updated `version.json`, config, launcher, README badge, and version policy to 1.1.36
+- Updated `version.json`, config, launcher, README badge, and version policy to 1.1.37
 - Updated `CHANGELOG.md`, `TASKS.md`, `PROGRESS.md`, `PRIVACY.md`, and development guidance
 - Recorded the next safety round around the four first-party `other_tools` scripts
 
