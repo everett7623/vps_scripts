@@ -38,7 +38,8 @@ USE_CHINA_MIRROR=false
 INSTALL_DEV_TOOLS=false
 FORCE_INSTALL=false
 SCRIPT_VERSION="1.0.0"
-LOG_FILE="/tmp/ruby_install_$(date +%Y%m%d_%H%M%S).log"
+LOG_FILE="${LOG_FILE:-$(mktemp "/tmp/ruby_install.XXXXXX")}"
+chmod 600 "${LOG_FILE}" 2>/dev/null || true
 
 # 默认配置
 DEFAULT_RUBY_VERSION="3.3.12"

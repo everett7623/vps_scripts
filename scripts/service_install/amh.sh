@@ -159,26 +159,25 @@ check_system() {
 # 安装依赖
 install_dependencies() {
     log_info "安装系统依赖..."
-    
+
     if [[ "$PKG_MANAGER" == "yum" ]]; then
-        yum update -y
-        yum install -y wget curl gcc gcc-c++ make perl unzip \
+        if ! yum update -y || ! yum install -y wget curl gcc gcc-c++ make perl unzip \
             libtool autoconf automake zlib-devel openssl-devel \
             pcre-devel libxml2-devel libcurl-devel libjpeg-devel \
-            libpng-devel freetype-devel
+            libpng-devel freetype-devel; then
+            log_error "依赖安装失败"
+            exit 1
+        fi
     else
-        apt update -y
-        apt install -y wget curl gcc g++ make perl unzip \
+        if ! apt update -y || ! apt install -y wget curl gcc g++ make perl unzip \
             libtool autoconf automake zlib1g-dev libssl-dev \
             libpcre3-dev libxml2-dev libcurl4-openssl-dev \
-            libjpeg-dev libpng-dev libfreetype6-dev
+            libjpeg-dev libpng-dev libfreetype6-dev; then
+            log_error "依赖安装失败"
+            exit 1
+        fi
     fi
-    
-    if [[ $? -ne 0 ]]; then
-        log_error "依赖安装失败"
-        exit 1
-    fi
-    
+
     log_info "依赖安装完成"
 }
 

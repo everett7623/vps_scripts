@@ -56,6 +56,17 @@ fi
 
 # Password not exposed via mysql command line (uses --defaults-extra-file)
 grep -Fq 'defaults-extra-file' "${SCRIPT}"
+# Default bind-address must be loopback unless --remote-access / master mode
+grep -Fq 'local bind_addr="127.0.0.1"' "${SCRIPT}"
+grep -Fq -- '--remote-access' "${SCRIPT}"
+if grep -Fq 'bind-address = 0.0.0.0' "${SCRIPT}"; then
+    echo "MySQL installer unconditionally binds 0.0.0.0." >&2
+    exit 1
+fi
+if grep -Eq 'log .*(\$ROOT_PASSWORD|\$ADMIN_PASS|\$REPL_PASS)' "${SCRIPT}"; then
+    echo "MySQL installer logs plaintext passwords." >&2
+    exit 1
+fi
 
 # Help output works
 help_output=$(bash "${SCRIPT}" --help)

@@ -69,9 +69,17 @@ if grep -Eq 'echo[^\n]*\|[[:space:]]*crontab[[:space:]]+-$' "${SCRIPT}"; then
     fi
 fi
 
-# No hardcoded passwords
+# No hardcoded passwords and no plaintext password logging or CLI -c password args
 if grep -Fq "monitor123" "${SCRIPT}"; then
     echo "PostgreSQL installer contains hardcoded password." >&2
+    exit 1
+fi
+if grep -Eq 'log .*(\$PG_PASSWORD|\$REPL_PASSWORD)' "${SCRIPT}"; then
+    echo "PostgreSQL installer logs plaintext passwords." >&2
+    exit 1
+fi
+if grep -Eq 'psql[[:space:]]+-c[[:space:]]+"[^"]*PASSWORD' "${SCRIPT}"; then
+    echo "PostgreSQL installer passes password via psql -c command line." >&2
     exit 1
 fi
 

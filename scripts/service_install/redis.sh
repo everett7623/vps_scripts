@@ -43,7 +43,9 @@ MAX_MEMORY=""
 ENABLE_AOF=false
 FORCE_INSTALL=false
 readonly SCRIPT_VERSION="1.0.0"
-readonly LOG_FILE="/tmp/redis_install_$(date +%Y%m%d_%H%M%S).log"
+LOG_FILE="${LOG_FILE:-$(mktemp "/tmp/redis_install.XXXXXX")}"
+chmod 600 "${LOG_FILE}" 2>/dev/null || true
+readonly LOG_FILE
 
 # 默认配置
 readonly DEFAULT_REDIS_VERSION="8.12.2"

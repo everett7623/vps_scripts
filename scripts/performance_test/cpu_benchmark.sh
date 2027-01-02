@@ -299,8 +299,9 @@ crypto_benchmark() {
         echo -e "\n${GREEN}检测到AES-NI硬件加速支持${NC}"
         
         # 对比有无AES-NI的性能
-        local aes_speed=$(openssl speed -elapsed -seconds 1 -evp aes-256-cbc 2>&1 | grep "^aes-256-cbc" | awk '{print $NF}')
-        echo -e "${CYAN}AES-256-CBC (硬件加速): ${aes_speed}${NC}"
+        local aes_speed=""
+        aes_speed=$(openssl speed -elapsed -seconds 1 -evp aes-256-cbc 2>&1 | awk '/^aes-256-cbc/ { print $NF; exit }' || true)
+        echo -e "${CYAN}AES-256-CBC (硬件加速): ${aes_speed:-未知}${NC}"
     else
         echo -e "\n${YELLOW}未检测到AES-NI硬件加速${NC}"
     fi

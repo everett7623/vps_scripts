@@ -1076,7 +1076,7 @@ get_initial_password() {
     
     if [[ -f "$password_file" ]]; then
         INITIAL_PASSWORD=$(cat "$password_file")
-        log "${GREEN}初始管理员密码: ${INITIAL_PASSWORD}${NC}"
+        log "${GREEN}已读取初始管理员密码（将安全写入 /root/jenkins_config_info.txt，权限 600）${NC}"
     fi
 }
 

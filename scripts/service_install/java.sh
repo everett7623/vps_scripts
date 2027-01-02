@@ -35,7 +35,8 @@ INSTALL_MAVEN=false
 INSTALL_GRADLE=false
 FORCE_INSTALL=false
 SCRIPT_VERSION="1.0.0"
-LOG_FILE="/tmp/java_install_$(date +%Y%m%d_%H%M%S).log"
+LOG_FILE="${LOG_FILE:-$(mktemp "/tmp/java_install.XXXXXX")}"
+chmod 600 "${LOG_FILE}" 2>/dev/null || true
 
 # 默认版本配置
 MAVEN_VERSION="3.9.6"
